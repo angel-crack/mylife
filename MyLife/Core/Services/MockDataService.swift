@@ -46,16 +46,22 @@ final class MockDataService: DataProviding {
             Transaction(date: time(21, 0), amount: 12.99, category: .entertainment, merchant: "Streaming Co.")
         ]
 
-        // Habit progress
+        // Habit progress, with a week of history for the heatmap/table views.
+        func history(seed: Int, completedToday: Bool) -> [Bool] {
+            var days = (0..<6).map { day in (day + seed) % 3 != 0 }
+            days.append(completedToday)
+            return days
+        }
+
         let habits = [
-            Habit(name: "Drink water", symbolName: "drop.fill", isCompletedToday: true),
-            Habit(name: "Read", symbolName: "book.fill", isCompletedToday: true),
-            Habit(name: "Meditate", symbolName: "brain.head.profile", isCompletedToday: true),
-            Habit(name: "Stretch", symbolName: "figure.flexibility", isCompletedToday: true),
-            Habit(name: "No sugar", symbolName: "cube.fill", isCompletedToday: true),
-            Habit(name: "Journal", symbolName: "pencil.and.list.clipboard", isCompletedToday: true),
-            Habit(name: "Walk 8k steps", symbolName: "figure.walk", isCompletedToday: false),
-            Habit(name: "Sleep by 11pm", symbolName: "moon.fill", isCompletedToday: false)
+            Habit(name: "Drink water", symbolName: "drop.fill", colorToken: .blue, recentCompletions: history(seed: 0, completedToday: true)),
+            Habit(name: "Read", symbolName: "book.fill", colorToken: .purple, recentCompletions: history(seed: 1, completedToday: true)),
+            Habit(name: "Meditate", symbolName: "brain.head.profile", colorToken: .teal, recentCompletions: history(seed: 2, completedToday: true)),
+            Habit(name: "Stretch", symbolName: "figure.flexibility", colorToken: .green, recentCompletions: history(seed: 3, completedToday: true)),
+            Habit(name: "No sugar", symbolName: "cube.fill", colorToken: .purple, recentCompletions: history(seed: 4, completedToday: true)),
+            Habit(name: "Journal", symbolName: "pencil.and.list.clipboard", colorToken: .amber, recentCompletions: history(seed: 5, completedToday: true)),
+            Habit(name: "Walk 8k steps", symbolName: "figure.walk", colorToken: .blue, recentCompletions: history(seed: 6, completedToday: false)),
+            Habit(name: "Sleep by 11pm", symbolName: "moon.fill", colorToken: .red, recentCompletions: history(seed: 7, completedToday: false))
         ]
 
         // Chronological events derived from the raw data above.
