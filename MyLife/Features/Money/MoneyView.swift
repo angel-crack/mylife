@@ -8,7 +8,7 @@ import SwiftUI
 struct MoneyView: View {
     var body: some View {
         NavigationStack {
-            PlaceholderView(
+            EmptyStateView(
                 symbolName: "dollarsign.circle.fill",
                 title: "Money",
                 message: "Expense tracking and budgeting are coming soon."

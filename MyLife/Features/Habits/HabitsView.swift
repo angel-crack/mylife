@@ -8,7 +8,7 @@ import SwiftUI
 struct HabitsView: View {
     var body: some View {
         NavigationStack {
-            PlaceholderView(
+            EmptyStateView(
                 symbolName: "checkmark.circle.fill",
                 title: "Habits",
                 message: "Habit and goal tracking are coming soon."

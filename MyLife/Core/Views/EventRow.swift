@@ -11,10 +11,10 @@ struct EventRow: View {
     let event: Event
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: AppSpacing.md) {
             Text(event.timestamp.shortTimeString)
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .font(AppTypography.subheadline.monospacedDigit())
+                .foregroundStyle(AppColors.secondaryText)
                 .frame(width: 52, alignment: .leading)
 
             Image(systemName: event.type.symbolName)
@@ -23,16 +23,16 @@ struct EventRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title)
-                    .font(.body)
+                    .font(AppTypography.body)
                 if let subtitle = event.subtitle {
                     Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(AppTypography.caption)
+                        .foregroundStyle(AppColors.secondaryText)
                 }
             }
 
             Spacer()
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, AppSpacing.sm)
     }
 }
