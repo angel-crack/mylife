@@ -42,7 +42,7 @@ struct HabitsTableView: View {
                         ForEach(viewModel.habits) { habit in
                             GridRow {
                                 HStack(spacing: AppSpacing.xs) {
-                                    Image(systemName: habit.symbolName)
+                                    HabitIconView(icon: habit.icon)
                                         .foregroundStyle(habit.colorToken.color)
                                     Text(habit.name)
                                         .font(AppTypography.subheadline)

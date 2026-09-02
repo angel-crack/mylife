@@ -42,7 +42,7 @@ struct HabitCard: View {
     }
 
     private var iconBadge: some View {
-        Image(systemName: habit.symbolName)
+        HabitIconView(icon: habit.icon)
             .font(.headline)
             .foregroundStyle(habit.colorToken.color)
             .frame(width: 36, height: 36)
@@ -71,11 +71,11 @@ struct HabitCard: View {
 #Preview {
     VStack(spacing: AppSpacing.md) {
         HabitCard(
-            habit: Habit(name: "No Sugar", symbolName: "cube.fill", colorToken: .purple, kind: .boolean, history: (0..<30).map { _ in HabitDayRecord(date: Date(), value: Bool.random() ? 1 : 0) }),
+            habit: Habit(name: "No Sugar", icon: .symbol("cube.fill"), colorToken: .purple, kind: .boolean, history: (0..<30).map { _ in HabitDayRecord(date: Date(), value: Bool.random() ? 1 : 0) }),
             onTap: {}
         )
         HabitCard(
-            habit: Habit(name: "Drink Water", symbolName: "drop.fill", colorToken: .blue, kind: .metric(target: 8, unit: "glasses"), history: (0..<30).map { _ in HabitDayRecord(date: Date(), value: Double.random(in: 0...9)) }),
+            habit: Habit(name: "Drink Water", icon: .symbol("drop.fill"), colorToken: .blue, kind: .metric(target: 8, unit: "glasses"), history: (0..<30).map { _ in HabitDayRecord(date: Date(), value: Double.random(in: 0...9)) }),
             onTap: {}
         )
     }

@@ -32,6 +32,26 @@ final class HabitsViewModel {
         }
     }
 
+    func addHabit(from draft: NewHabitDraft) {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let history = (0..<30).reversed().map { offset in
+            HabitDayRecord(date: calendar.date(byAdding: .day, value: -offset, to: today) ?? today, value: 0)
+        }
+        let habit = Habit(
+            name: draft.name,
+            descriptionText: draft.description,
+            icon: draft.icon,
+            colorToken: draft.colorToken,
+            direction: draft.direction,
+            category: draft.category,
+            streakObjective: draft.streakObjective,
+            kind: draft.kind,
+            history: history
+        )
+        habits.append(habit)
+    }
+
     /// The dates represented by the last 7 entries of each habit's history, oldest first.
     var recentDays: [Date] {
         let calendar = Calendar.current

@@ -7,6 +7,7 @@ import SwiftUI
 
 struct HabitsView: View {
     @State private var viewModel = HabitsViewModel()
+    @State private var isPresentingAddHabit = false
 
     var body: some View {
         NavigationStack {
@@ -29,13 +30,25 @@ struct HabitsView: View {
                         Image(systemName: AppIcons.settings)
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        isPresentingAddHabit = true
+                    } label: {
+                        Image(systemName: AppIcons.add)
+                    }
+                }
+                ToolbarItem(placement: .topBarLeading) {
                     Picker("View", selection: $viewModel.viewMode) {
                         Image(systemName: "rectangle.grid.1x2").tag(HabitsViewMode.cards)
                         Image(systemName: "tablecells").tag(HabitsViewMode.table)
                     }
                     .pickerStyle(.segmented)
                     .frame(width: 100)
+                }
+            }
+            .sheet(isPresented: $isPresentingAddHabit) {
+                AddHabitView { draft in
+                    viewModel.addHabit(from: draft)
                 }
             }
         }

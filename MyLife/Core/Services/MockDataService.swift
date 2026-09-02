@@ -67,14 +67,14 @@ final class MockDataService: DataProviding {
         }
 
         let habits = [
-            Habit(name: "Drink water", symbolName: "drop.fill", colorToken: .blue, kind: .metric(target: 8, unit: "glasses"), history: metricHistory(seed: 0, todayValue: 6)),
-            Habit(name: "Read", symbolName: "book.fill", colorToken: .purple, kind: .boolean, history: booleanHistory(seed: 1, completedToday: true)),
-            Habit(name: "Meditate", symbolName: "brain.head.profile", colorToken: .teal, kind: .boolean, history: booleanHistory(seed: 2, completedToday: true)),
-            Habit(name: "Stretch", symbolName: "figure.flexibility", colorToken: .green, kind: .boolean, history: booleanHistory(seed: 3, completedToday: true)),
-            Habit(name: "No sugar", symbolName: "cube.fill", colorToken: .purple, kind: .boolean, history: booleanHistory(seed: 4, completedToday: true)),
-            Habit(name: "Journal", symbolName: "pencil.and.list.clipboard", colorToken: .amber, kind: .boolean, history: booleanHistory(seed: 5, completedToday: true)),
-            Habit(name: "Walk 8k steps", symbolName: "figure.walk", colorToken: .blue, kind: .boolean, history: booleanHistory(seed: 6, completedToday: false)),
-            Habit(name: "Sleep by 11pm", symbolName: "moon.fill", colorToken: .red, kind: .boolean, history: booleanHistory(seed: 7, completedToday: false))
+            Habit(name: "Drink water", icon: .symbol("drop.fill"), colorToken: .blue, direction: .build, category: .health, streakObjective: .daily, kind: .metric(target: 8, unit: "glasses"), history: metricHistory(seed: 0, todayValue: 6)),
+            Habit(name: "Read", icon: .symbol("book.fill"), colorToken: .purple, direction: .build, category: .productivity, streakObjective: .daily, kind: .boolean, history: booleanHistory(seed: 1, completedToday: true)),
+            Habit(name: "Meditate", icon: .symbol("brain.head.profile"), colorToken: .teal, direction: .build, category: .mindfulness, streakObjective: .daily, kind: .boolean, history: booleanHistory(seed: 2, completedToday: true)),
+            Habit(name: "Stretch", icon: .symbol("figure.flexibility"), colorToken: .green, direction: .build, category: .fitness, streakObjective: .daily, kind: .boolean, history: booleanHistory(seed: 3, completedToday: true)),
+            Habit(name: "No sugar", icon: .symbol("cube.fill"), colorToken: .purple, direction: .quit, category: .health, streakObjective: .daily, kind: .boolean, history: booleanHistory(seed: 4, completedToday: true)),
+            Habit(name: "Journal", icon: .symbol("pencil.and.list.clipboard"), colorToken: .amber, direction: .build, category: .mindfulness, streakObjective: .daily, kind: .boolean, history: booleanHistory(seed: 5, completedToday: true)),
+            Habit(name: "Walk 8k steps", icon: .symbol("figure.walk"), colorToken: .blue, direction: .build, category: .fitness, streakObjective: .daily, kind: .boolean, history: booleanHistory(seed: 6, completedToday: false)),
+            Habit(name: "Sleep by 11pm", icon: .symbol("moon.fill"), colorToken: .red, direction: .build, category: .health, streakObjective: .daily, kind: .boolean, history: booleanHistory(seed: 7, completedToday: false))
         ]
 
         // Chronological events derived from the raw data above.

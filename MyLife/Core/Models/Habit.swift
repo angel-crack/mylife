@@ -16,6 +16,59 @@ enum HabitColorToken: String, CaseIterable, Hashable {
     case teal
 }
 
+/// An SF Symbol or a user-typed emoji, rendered by `HabitIconView`.
+enum HabitIcon: Hashable {
+    case symbol(String)
+    case emoji(String)
+}
+
+/// Whether the habit is something to build up or something to quit.
+enum HabitDirection: String, CaseIterable, Identifiable, Hashable {
+    case build
+    case quit
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .build: return "Build"
+        case .quit: return "Quit"
+        }
+    }
+}
+
+/// Grouping used to organize habits in future list/filter UI.
+enum HabitCategory: String, CaseIterable, Identifiable, Hashable {
+    case health
+    case fitness
+    case finance
+    case mindfulness
+    case productivity
+    case other
+
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+}
+
+/// How often the user wants to maintain their streak.
+enum StreakObjective: String, CaseIterable, Identifiable, Hashable {
+    case none
+    case daily
+    case weekly
+    case monthly
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .none: return "None"
+        case .daily: return "Daily"
+        case .weekly: return "Weekly"
+        case .monthly: return "Monthly"
+        }
+    }
+}
+
 /// Whether a habit is a simple yes/no action or tracked against a numeric goal.
 enum HabitKind: Hashable {
     case boolean
@@ -32,8 +85,12 @@ struct HabitDayRecord: Identifiable, Hashable {
 struct Habit: Identifiable, Hashable {
     let id: UUID
     let name: String
-    let symbolName: String
+    let descriptionText: String?
+    let icon: HabitIcon
     let colorToken: HabitColorToken
+    let direction: HabitDirection
+    let category: HabitCategory
+    let streakObjective: StreakObjective
     let kind: HabitKind
     /// Daily record history, oldest first, with the last entry representing today.
     var history: [HabitDayRecord]
@@ -41,15 +98,23 @@ struct Habit: Identifiable, Hashable {
     init(
         id: UUID = UUID(),
         name: String,
-        symbolName: String,
+        descriptionText: String? = nil,
+        icon: HabitIcon,
         colorToken: HabitColorToken,
+        direction: HabitDirection = .build,
+        category: HabitCategory = .other,
+        streakObjective: StreakObjective = .none,
         kind: HabitKind,
         history: [HabitDayRecord]
     ) {
         self.id = id
         self.name = name
-        self.symbolName = symbolName
+        self.descriptionText = descriptionText
+        self.icon = icon
         self.colorToken = colorToken
+        self.direction = direction
+        self.category = category
+        self.streakObjective = streakObjective
         self.kind = kind
         self.history = history
     }

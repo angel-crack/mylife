@@ -73,7 +73,7 @@ struct HabitHeatmapGrid: View {
     HabitHeatmapGrid(
         habit: Habit(
             name: "Drink water",
-            symbolName: "drop.fill",
+            icon: .symbol("drop.fill"),
             colorToken: .blue,
             kind: .metric(target: 8, unit: "glasses"),
             history: (0..<30).map { _ in HabitDayRecord(date: Date(), value: Double.random(in: 0...9)) }
