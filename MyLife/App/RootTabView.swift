@@ -6,6 +6,8 @@
 import SwiftUI
 
 struct RootTabView: View {
+    @AppStorage("appearanceMode") private var appearanceModeRaw: String = AppearanceMode.system.rawValue
+
     var body: some View {
         TabView {
             DashboardView()
@@ -23,6 +25,7 @@ struct RootTabView: View {
             HabitsView()
                 .tabItem { Label("Habits", systemImage: "checkmark.circle.fill") }
         }
+        .preferredColorScheme(AppearanceMode(rawValue: appearanceModeRaw)?.colorScheme)
     }
 }
 
