@@ -51,9 +51,9 @@ struct HabitsTableView: View {
                                 }
                                 .frame(width: 100, alignment: .leading)
 
-                                ForEach(Array(habit.recentCompletions.enumerated()), id: \.offset) { _, completed in
+                                ForEach(Array(habit.history.suffix(days.count).enumerated()), id: \.offset) { _, record in
                                     RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
-                                        .fill(completed ? habit.colorToken.color : habit.colorToken.color.opacity(0.15))
+                                        .fill(habit.completionRatio(for: record) > 0 ? habit.colorToken.color : habit.colorToken.color.opacity(0.15))
                                         .frame(width: 26, height: 26)
                                 }
                             }

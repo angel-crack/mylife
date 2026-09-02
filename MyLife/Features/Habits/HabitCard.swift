@@ -7,40 +7,77 @@ import SwiftUI
 
 struct HabitCard: View {
     let habit: Habit
-    let onToggle: () -> Void
+    let onTap: () -> Void
 
     var body: some View {
-        AppCard {
-            HStack(spacing: AppSpacing.md) {
-                Image(systemName: habit.symbolName)
-                    .font(.headline)
-                    .foregroundStyle(habit.colorToken.color)
-                    .frame(width: 36, height: 36)
-                    .background(habit.colorToken.color.opacity(0.15), in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+        Button(action: onTap) {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                HStack(spacing: AppSpacing.md) {
+                    iconBadge
 
-                Text(habit.name)
-                    .font(AppTypography.headline)
-                    .foregroundStyle(AppColors.primaryText)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(habit.name)
+                            .font(AppTypography.headline)
+                            .foregroundStyle(AppColors.primaryText)
+                        if case .metric(let target, let unit) = habit.kind {
+                            Text("\(Int(habit.todayValue))/\(Int(target)) \(unit)")
+                                .font(AppTypography.caption)
+                                .foregroundStyle(AppColors.secondaryText)
+                        }
+                    }
 
-                Spacer()
+                    Spacer()
 
-                Button(action: onToggle) {
-                    Image(systemName: habit.isCompletedToday ? "checkmark.circle.fill" : "circle")
-                        .font(.title2)
-                        .foregroundStyle(habit.isCompletedToday ? habit.colorToken.color : AppColors.secondaryText)
+                    indicator
                 }
-                .buttonStyle(.plain)
-            }
 
-            HabitHistoryStrip(history: habit.recentCompletions, tint: habit.colorToken.color)
+                HabitHeatmapGrid(habit: habit)
+            }
+            .padding(AppSpacing.lg)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AppColors.surfaceGrouped, in: RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
+            .shadow(color: .black.opacity(0.04), radius: 3, y: 1)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var iconBadge: some View {
+        Image(systemName: habit.symbolName)
+            .font(.headline)
+            .foregroundStyle(habit.colorToken.color)
+            .frame(width: 36, height: 36)
+            .background(habit.colorToken.color.opacity(0.15), in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var indicator: some View {
+        switch habit.kind {
+        case .boolean:
+            Image(systemName: habit.isCompletedToday ? "checkmark.circle.fill" : "circle")
+                .font(.title2)
+                .foregroundStyle(habit.isCompletedToday ? habit.colorToken.color : AppColors.secondaryText)
+        case .metric(let target, _):
+            ZStack {
+                ProgressRing(progress: habit.progressToday, tint: habit.colorToken.color, lineWidth: 4)
+                Image(systemName: habit.todayValue >= target ? "checkmark" : "plus")
+                    .font(.caption.bold())
+                    .foregroundStyle(habit.colorToken.color)
+            }
+            .frame(width: 32, height: 32)
         }
     }
 }
 
 #Preview {
-    HabitCard(
-        habit: Habit(name: "Drink water", symbolName: "drop.fill", colorToken: .blue, recentCompletions: [true, false, true, true, false, true, true]),
-        onToggle: {}
-    )
+    VStack(spacing: AppSpacing.md) {
+        HabitCard(
+            habit: Habit(name: "No Sugar", symbolName: "cube.fill", colorToken: .purple, kind: .boolean, history: (0..<30).map { _ in HabitDayRecord(date: Date(), value: Bool.random() ? 1 : 0) }),
+            onTap: {}
+        )
+        HabitCard(
+            habit: Habit(name: "Drink Water", symbolName: "drop.fill", colorToken: .blue, kind: .metric(target: 8, unit: "glasses"), history: (0..<30).map { _ in HabitDayRecord(date: Date(), value: Double.random(in: 0...9)) }),
+            onTap: {}
+        )
+    }
     .padding()
 }

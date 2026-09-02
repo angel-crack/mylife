@@ -24,10 +24,15 @@ final class HabitsViewModel {
 
     func toggleCompletion(for habit: Habit) {
         guard let index = habits.firstIndex(where: { $0.id == habit.id }) else { return }
-        habits[index].isCompletedToday.toggle()
+        switch habits[index].kind {
+        case .boolean:
+            habits[index].todayValue = habits[index].todayValue >= 1 ? 0 : 1
+        case .metric:
+            habits[index].todayValue += 1
+        }
     }
 
-    /// The dates represented by each habit's `recentCompletions`, oldest first.
+    /// The dates represented by the last 7 entries of each habit's history, oldest first.
     var recentDays: [Date] {
         let calendar = Calendar.current
         return (0..<7).reversed().compactMap { offset in
