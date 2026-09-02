@@ -23,27 +23,26 @@ struct HabitsView: View {
             .navigationTitle("Habits")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItemGroup(placement: .topBarLeading) {
                     NavigationLink {
                         SettingsView()
                     } label: {
                         Image(systemName: AppIcons.settings)
                     }
-                }
-                ToolbarItem(placement: .topBarLeading) {
+
                     Button {
                         isPresentingAddHabit = true
                     } label: {
                         Image(systemName: AppIcons.add)
                     }
                 }
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Picker("View", selection: $viewModel.viewMode) {
                         Image(systemName: "rectangle.grid.1x2").tag(HabitsViewMode.cards)
                         Image(systemName: "tablecells").tag(HabitsViewMode.table)
                     }
                     .pickerStyle(.segmented)
-                    .frame(width: 100)
+                    .fixedSize()
                 }
             }
             .sheet(isPresented: $isPresentingAddHabit) {
