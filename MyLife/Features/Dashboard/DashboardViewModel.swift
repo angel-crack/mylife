@@ -6,7 +6,7 @@
 import Foundation
 
 @Observable
-final class DashboardViewModel {
+final class DashboardViewModel: HabitProgressStore {
     private let dataProvider: DataProviding
 
     private(set) var summary: DailySummary
@@ -32,6 +32,12 @@ final class DashboardViewModel {
         case .metric:
             habits[index].todayValue += 1
         }
+    }
+
+    func setValue(for habit: Habit, date: Date, value: Double) {
+        guard let habitIndex = habits.firstIndex(where: { $0.id == habit.id }) else { return }
+        guard let dayIndex = habits[habitIndex].history.firstIndex(where: { Calendar.current.isDate($0.date, inSameDayAs: date) }) else { return }
+        habits[habitIndex].history[dayIndex].value = value
     }
 
     var greeting: String {

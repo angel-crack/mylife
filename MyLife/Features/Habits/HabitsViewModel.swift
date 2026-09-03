@@ -11,7 +11,7 @@ enum HabitsViewMode: String, CaseIterable {
 }
 
 @Observable
-final class HabitsViewModel {
+final class HabitsViewModel: HabitProgressStore {
     private let dataProvider: DataProviding
 
     private(set) var habits: [Habit]

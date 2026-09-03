@@ -24,7 +24,7 @@ struct DashboardView: View {
                             .frame(height: metricCardHeight)
                         MetricCard(title: "Spending", value: viewModel.totalSpendingText, symbolName: "dollarsign.circle.fill", tint: .orange)
                             .frame(height: metricCardHeight)
-                        HabitsMiniCard(habits: viewModel.incompleteHabits, progress: viewModel.habitsProgress, progressText: viewModel.habitsProgressText) { habit in
+                        HabitsMiniCard(habits: viewModel.incompleteHabits, progress: viewModel.habitsProgress, progressText: viewModel.habitsProgressText, habitStore: viewModel) { habit in
                             viewModel.toggleCompletion(for: habit)
                         }
                         .frame(height: metricCardHeight)

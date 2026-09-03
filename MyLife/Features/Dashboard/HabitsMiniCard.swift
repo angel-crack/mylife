@@ -9,38 +9,50 @@ struct HabitsMiniCard: View {
     let habits: [Habit]
     let progress: Double
     let progressText: String
+    let habitStore: any HabitProgressStore
     let onTap: (Habit) -> Void
+
+    @Environment(TabSelectionStore.self) private var tabSelection
+    @State private var habitToEdit: Habit?
 
     private let pageSize = 4
 
     var body: some View {
-        AppCard {
-            GeometryReader { proxy in
-                HStack(spacing: 0) {
+        Button {
+            tabSelection.selection = .habits
+        } label: {
+            AppCard {
+                GeometryReader { proxy in
+                    HStack(spacing: 0) {
 
-                    // MARK: - Left Summary
-                    leftSection
-                        .frame(
-                            width: proxy.size.width * 0.38,
-                            height: proxy.size.height
-                        )
+                        // MARK: - Left Summary
+                        leftSection
+                            .frame(
+                                width: proxy.size.width * 0.38,
+                                height: proxy.size.height
+                            )
 
-                    // Half of the normal outer spacing
-                    Spacer()
-                        .frame(width: AppSpacing.xxl / 2)
+                        // Half of the normal outer spacing
+                        Spacer()
+                            .frame(width: AppSpacing.xxl / 2)
 
-                    // MARK: - Right Habits
-                    rightSection
-                        .frame(
-                            width: proxy.size.width * 0.62 - AppSpacing.xxl / 2,
-                            height: proxy.size.height
-                        )
+                        // MARK: - Right Habits
+                        rightSection
+                            .frame(
+                                width: proxy.size.width * 0.62 - AppSpacing.xxl / 2,
+                                height: proxy.size.height
+                            )
 
-                    // Half of the normal outer spacing
-                    Spacer()
-                        .frame(width: AppSpacing.sm / 2)
+                        // Half of the normal outer spacing
+                        Spacer()
+                            .frame(width: AppSpacing.sm / 2)
+                    }
                 }
             }
+        }
+        .buttonStyle(.plain)
+        .sheet(item: $habitToEdit) { habit in
+            HabitWeekEditorView(habit: habit, viewModel: habitStore)
         }
     }
 
@@ -202,6 +214,13 @@ struct HabitsMiniCard: View {
                 )
             }
             .buttonStyle(.plain)
+            .simultaneousGesture(
+                // Opens the last-7-days editor without also registering a tap.
+                LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+                    Haptics.rigid()
+                    habitToEdit = habit
+                }
+            )
             .frame(
                 width: width,
                 height: height
@@ -250,12 +269,15 @@ private extension Array {
 // MARK: - Preview
 
 #Preview {
-    HabitsMiniCard(
-        habits: HabitsViewModel().habits,
+    let store = HabitsViewModel()
+    return HabitsMiniCard(
+        habits: store.habits,
         progress: 0.6,
-        progressText: "5/8"
+        progressText: "5/8",
+        habitStore: store
     ) { _ in }
     .frame(height: 118)
     .padding()
+    .environment(TabSelectionStore())
 }
 

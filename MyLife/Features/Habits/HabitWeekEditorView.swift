@@ -11,7 +11,7 @@ import SwiftUI
 
 struct HabitWeekEditorView: View {
     let habit: Habit
-    let viewModel: HabitsViewModel
+    let viewModel: any HabitProgressStore
 
     @Environment(\.dismiss) private var dismiss
     @State private var selectedDate = Calendar.current.startOfDay(for: Date())
