@@ -172,6 +172,12 @@ struct HabitsMiniCard: View {
         if let habit {
 
             Button {
+                switch habit.kind {
+                case .boolean:
+                    Haptics.light()
+                case .metric:
+                    Haptics.medium()
+                }
                 onTap(habit)
             } label: {
 
