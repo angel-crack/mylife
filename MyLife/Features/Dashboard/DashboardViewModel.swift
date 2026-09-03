@@ -10,14 +10,28 @@ final class DashboardViewModel {
     private let dataProvider: DataProviding
 
     private(set) var summary: DailySummary
+    private(set) var habits: [Habit]
 
     init(dataProvider: DataProviding = MockDataService()) {
         self.dataProvider = dataProvider
-        self.summary = dataProvider.dailySummary(for: Date())
+        let summary = dataProvider.dailySummary(for: Date())
+        self.summary = summary
+        self.habits = summary.habits
     }
 
     func refresh() {
         summary = dataProvider.dailySummary(for: Date())
+        habits = summary.habits
+    }
+
+    func toggleCompletion(for habit: Habit) {
+        guard let index = habits.firstIndex(where: { $0.id == habit.id }) else { return }
+        switch habits[index].kind {
+        case .boolean:
+            habits[index].todayValue = habits[index].todayValue >= 1 ? 0 : 1
+        case .metric:
+            habits[index].todayValue += 1
+        }
     }
 
     var greeting: String {
@@ -46,11 +60,11 @@ final class DashboardViewModel {
         summary.events
     }
 
-    var habits: [Habit] {
-        summary.habits
+    var incompleteHabits: [Habit] {
+        habits.filter { !$0.isCompletedToday }
     }
 
-    var completedHabitsText: String {
-        "\(habits.filter(\.isCompletedToday).count) / \(habits.count)"
+    var habitsProgressText: String {
+        "\(habits.filter(\.isCompletedToday).count)/\(habits.count)"
     }
 }

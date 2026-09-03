@@ -7,6 +7,7 @@ import SwiftUI
 
 struct DashboardView: View {
     @State private var viewModel = DashboardViewModel()
+    private let metricCardHeight: CGFloat = 118
 
     var body: some View {
         NavigationStack {
@@ -14,21 +15,27 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: AppSpacing.lg) {
                     Text(viewModel.greeting)
                         .font(AppTypography.largeTitle)
-                        .padding(.horizontal)
+                        .padding(.horizontal, AppSpacing.lg)
 
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: AppSpacing.lg) {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: AppSpacing.sm), GridItem(.flexible())], spacing: AppSpacing.sm) {
                         MetricCard(title: "Sleep", value: viewModel.sleepDurationText, symbolName: "moon.zzz.fill", tint: .indigo)
+                            .frame(height: metricCardHeight)
                         MetricCard(title: "Activity", value: "\(viewModel.stepsText) steps", symbolName: "figure.walk", tint: .green)
+                            .frame(height: metricCardHeight)
                         MetricCard(title: "Spending", value: viewModel.totalSpendingText, symbolName: "dollarsign.circle.fill", tint: .orange)
-                        MetricCard(title: "Habits", value: viewModel.completedHabitsText, symbolName: "checkmark.circle.fill", tint: .teal)
+                            .frame(height: metricCardHeight)
+                        HabitsMiniCard(habits: viewModel.incompleteHabits, progressText: viewModel.habitsProgressText) { habit in
+                            viewModel.toggleCompletion(for: habit)
+                        }
+                        .frame(height: metricCardHeight)
                     }
-                    .padding(.horizontal)
+                    .padding(.horizontal, AppSpacing.lg)
 
                     VStack(alignment: .leading, spacing: AppSpacing.sm) {
                         SectionHeader(title: "Today's Activity")
                         TodaysActivityCard(events: viewModel.todaysEvents)
                     }
-                    .padding(.horizontal)
+                    .padding(.horizontal, AppSpacing.lg)
                 }
                 .padding(.vertical)
             }
