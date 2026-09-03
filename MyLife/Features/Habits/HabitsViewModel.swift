@@ -37,6 +37,13 @@ final class HabitsViewModel {
         habits[index].todayValue = value
     }
 
+    /// Sets the recorded value for any day in `habit`'s history (used by the week editor).
+    func setValue(for habit: Habit, date: Date, value: Double) {
+        guard let habitIndex = habits.firstIndex(where: { $0.id == habit.id }) else { return }
+        guard let dayIndex = habits[habitIndex].history.firstIndex(where: { Calendar.current.isDate($0.date, inSameDayAs: date) }) else { return }
+        habits[habitIndex].history[dayIndex].value = value
+    }
+
     func addHabit(from draft: NewHabitDraft) {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())

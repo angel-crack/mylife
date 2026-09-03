@@ -9,8 +9,7 @@ struct HabitCard: View {
     let habit: Habit
     let viewModel: HabitsViewModel
 
-    @State private var isPresentingManualEntry = false
-    @State private var manualEntryText = ""
+    @State private var isPresentingWeekEditor = false
 
     var body: some View {
         NavigationLink {
@@ -44,8 +43,13 @@ struct HabitCard: View {
             .shadow(color: .black.opacity(0.04), radius: 3, y: 1)
         }
         .buttonStyle(.plain)
-        .sheet(isPresented: $isPresentingManualEntry) {
-            manualEntrySheet
+        .highPriorityGesture(
+            LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+                isPresentingWeekEditor = true
+            }
+        )
+        .sheet(isPresented: $isPresentingWeekEditor) {
+            HabitWeekEditorView(habit: habit, viewModel: viewModel)
         }
     }
 
@@ -57,9 +61,8 @@ struct HabitCard: View {
             .background(habit.colorToken.color.opacity(0.15), in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
     }
 
-    /// A nested button so tapping the checkbox/ring registers progress without
-    /// triggering the surrounding NavigationLink to the detail screen.
-    /// Long-pressing a metric habit opens a sheet to enter an exact value.
+    /// A nested button so tapping the checkbox/ring registers today's progress
+    /// without triggering the surrounding NavigationLink to the detail screen.
     private var indicatorButton: some View {
         Button {
             viewModel.toggleCompletion(for: habit)
@@ -67,47 +70,6 @@ struct HabitCard: View {
             indicator
         }
         .buttonStyle(.plain)
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.5).onEnded { _ in
-                guard case .metric = habit.kind else { return }
-                manualEntryText = String(format: "%g", habit.todayValue)
-                isPresentingManualEntry = true
-            }
-        )
-    }
-
-    @ViewBuilder
-    private var manualEntrySheet: some View {
-        if case .metric(let target, let unit) = habit.kind {
-            NavigationStack {
-                Form {
-                    Section {
-                        TextField("Value", text: $manualEntryText)
-                            .keyboardType(.decimalPad)
-                    } header: {
-                        Text("Today's \(unit)")
-                    } footer: {
-                        Text("Target: \(Int(target)) \(unit)")
-                    }
-                }
-                .navigationTitle("Update Value")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { isPresentingManualEntry = false }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
-                            if let value = Double(manualEntryText) {
-                                viewModel.setTodayValue(for: habit, value: max(0, value))
-                            }
-                            isPresentingManualEntry = false
-                        }
-                    }
-                }
-            }
-            .presentationDetents([.medium])
-        }
     }
 
     @ViewBuilder
