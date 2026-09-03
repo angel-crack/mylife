@@ -11,23 +11,25 @@ import SwiftUI
 struct HabitMonthCalendarView: View {
     let habit: Habit
 
+    @State private var displayedMonth = Calendar.current.startOfDay(for: Date())
+    @State private var isPresentingDatePicker = false
+
     private static let weekdaySymbols = ["S", "M", "T", "W", "T", "F", "S"]
     private static let columns = Array(repeating: GridItem(.flexible()), count: 7)
 
     private var monthTitle: String {
         let formatter = DateFormatter()
         formatter.dateFormat = "MMMM yyyy"
-        return formatter.string(from: Date())
+        return formatter.string(from: displayedMonth)
     }
 
     private var daysGrid: [Date?] {
         let calendar = Calendar.current
-        let today = Date()
-        guard let monthInterval = calendar.dateInterval(of: .month, for: today) else { return [] }
+        guard let monthInterval = calendar.dateInterval(of: .month, for: displayedMonth) else { return [] }
         let firstOfMonth = monthInterval.start
         let weekday = calendar.component(.weekday, from: firstOfMonth)
         let leadingPadding = (weekday - calendar.firstWeekday + 7) % 7
-        let dayCount = calendar.range(of: .day, in: .month, for: today)?.count ?? 30
+        let dayCount = calendar.range(of: .day, in: .month, for: displayedMonth)?.count ?? 30
 
         var days: [Date?] = Array(repeating: nil, count: leadingPadding)
         days.append(contentsOf: (0..<dayCount).map { calendar.date(byAdding: .day, value: $0, to: firstOfMonth) })
@@ -36,9 +38,7 @@ struct HabitMonthCalendarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            Text(monthTitle)
-                .font(AppTypography.headline)
-                .foregroundStyle(AppColors.primaryText)
+            header
 
             LazyVGrid(columns: Self.columns, spacing: AppSpacing.xs) {
                 ForEach(Self.weekdaySymbols.indices, id: \.self) { index in
@@ -55,6 +55,62 @@ struct HabitMonthCalendarView: View {
                 }
             }
         }
+        .sheet(isPresented: $isPresentingDatePicker) {
+            NavigationStack {
+                DatePicker(
+                    "Month",
+                    selection: Binding(
+                        get: { displayedMonth },
+                        set: { displayedMonth = Calendar.current.startOfDay(for: $0) }
+                    ),
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.graphical)
+                .padding()
+                .navigationTitle("Jump to Date")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { isPresentingDatePicker = false }
+                    }
+                }
+                .presentationDetents([.medium])
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            Button {
+                changeMonth(by: -1)
+            } label: {
+                Image(systemName: "chevron.left")
+            }
+
+            Spacer()
+
+            Button {
+                isPresentingDatePicker = true
+            } label: {
+                Text(monthTitle)
+                    .font(AppTypography.headline)
+                    .foregroundStyle(AppColors.primaryText)
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            Button {
+                changeMonth(by: 1)
+            } label: {
+                Image(systemName: "chevron.right")
+            }
+        }
+    }
+
+    private func changeMonth(by value: Int) {
+        guard let newMonth = Calendar.current.date(byAdding: .month, value: value, to: displayedMonth) else { return }
+        displayedMonth = newMonth
     }
 
     @ViewBuilder

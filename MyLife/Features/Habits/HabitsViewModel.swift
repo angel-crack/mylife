@@ -32,6 +32,11 @@ final class HabitsViewModel {
         }
     }
 
+    func setTodayValue(for habit: Habit, value: Double) {
+        guard let index = habits.firstIndex(where: { $0.id == habit.id }) else { return }
+        habits[index].todayValue = value
+    }
+
     func addHabit(from draft: NewHabitDraft) {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
