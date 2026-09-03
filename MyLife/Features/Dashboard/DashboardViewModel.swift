@@ -67,4 +67,9 @@ final class DashboardViewModel {
     var habitsProgressText: String {
         "\(habits.filter(\.isCompletedToday).count)/\(habits.count)"
     }
+
+    var habitsProgress: Double {
+        guard !habits.isEmpty else { return 0 }
+        return Double(habits.filter(\.isCompletedToday).count) / Double(habits.count)
+    }
 }

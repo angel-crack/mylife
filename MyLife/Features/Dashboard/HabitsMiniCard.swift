@@ -2,72 +2,250 @@
 //  HabitsMiniCard.swift
 //  MyLife
 //
-//  Compact replacement for the "Habits" metric tile: shows incomplete
-//  habits as tap-to-progress icon squares, scrolling horizontally if more
-//  than fit in the tile.
-//
 
 import SwiftUI
 
 struct HabitsMiniCard: View {
     let habits: [Habit]
+    let progress: Double
     let progressText: String
     let onTap: (Habit) -> Void
 
+    private let pageSize = 4
+
     var body: some View {
         AppCard {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.title2)
-                .foregroundStyle(.teal)
+            GeometryReader { proxy in
+                HStack(spacing: 0) {
 
-            HStack {
-                Text("Habits")
-                    .font(AppTypography.subheadline)
-                    .foregroundStyle(AppColors.secondaryText)
-                Spacer()
-                Text(progressText)
-                    .font(AppTypography.subheadline)
-                    .foregroundStyle(AppColors.secondaryText)
+                    // MARK: - Left Summary
+                    leftSection
+                        .frame(
+                            width: proxy.size.width * 0.38,
+                            height: proxy.size.height
+                        )
+
+                    // Half of the normal outer spacing
+                    Spacer()
+                        .frame(width: AppSpacing.xxl / 2)
+
+                    // MARK: - Right Habits
+                    rightSection
+                        .frame(
+                            width: proxy.size.width * 0.62 - AppSpacing.xxl / 2,
+                            height: proxy.size.height
+                        )
+
+                    // Half of the normal outer spacing
+                    Spacer()
+                        .frame(width: AppSpacing.sm / 2)
+                }
             }
+        }
+    }
 
-            if habits.isEmpty {
+    // MARK: - Left Section
+
+    private var leftSection: some View {
+        VStack( spacing: 0) {
+            Text("Habits")
+                .font(AppTypography.subheadline)
+                .foregroundStyle(AppColors.secondaryText)
+                
+                
+            Spacer()
+                .frame(height: AppSpacing.md)
+
+            ProgressRing(
+                progress: progress,
+                valueText: progressText,
+                tint: .teal,
+                lineWidth: 5
+            )
+            .frame(width: 54, height: 54)
+        }
+        .frame(
+            maxWidth: .infinity,
+            maxHeight: .infinity,
+            alignment: .top
+        )
+    }
+
+    // MARK: - Right Section
+
+    @ViewBuilder
+    private var rightSection: some View {
+        if pages.isEmpty {
+
+            VStack {
+                Spacer()
+
                 Text("All done")
-                    .font(AppTypography.title)
-                    .foregroundStyle(AppColors.primaryText)
-            } else if habits.count > 3 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: AppSpacing.sm) {
-                        ForEach(habits) { habit in
-                            iconButton(for: habit)
+                    .font(AppTypography.subheadline)
+                    .foregroundStyle(AppColors.secondaryText)
+
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+        } else {
+
+            GeometryReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) {
+
+                    LazyVStack(spacing: 0) {
+
+                        ForEach(pages.indices, id: \.self) { pageIndex in
+
+                            habitGrid(
+                                habits: pages[pageIndex],
+                                size: proxy.size
+                            )
+                            .frame(
+                                width: proxy.size.width,
+                                height: proxy.size.height
+                            )
                         }
                     }
+                    .scrollTargetLayout()
                 }
-            } else {
-                HStack(spacing: AppSpacing.sm) {
-                    ForEach(habits) { habit in
-                        iconButton(for: habit)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
+                .scrollTargetBehavior(.paging)
             }
         }
     }
 
-    private func iconButton(for habit: Habit) -> some View {
-        Button {
-            onTap(habit)
-        } label: {
-            HabitIconView(icon: habit.icon)
-                .font(.title3)
-                .foregroundStyle(habit.colorToken.color)
-                .frame(maxWidth: .infinity, minHeight: 28)
-                .background(habit.colorToken.color.opacity(0.15), in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+    // MARK: - Habit Grid
+
+    private func habitGrid(
+        habits: [Habit],
+        size: CGSize
+    ) -> some View {
+
+        let spacing = AppSpacing.xs
+
+        let cellWidth = (size.width - spacing) / 2
+        let cellHeight = (size.height - spacing) / 2
+
+        return VStack(spacing: spacing) {
+
+            HStack(spacing: spacing) {
+
+                habitCell(
+                    habits[safe: 0],
+                    width: cellWidth,
+                    height: cellHeight
+                )
+
+                habitCell(
+                    habits[safe: 1],
+                    width: cellWidth,
+                    height: cellHeight
+                )
+            }
+
+            HStack(spacing: spacing) {
+
+                habitCell(
+                    habits[safe: 2],
+                    width: cellWidth,
+                    height: cellHeight
+                )
+
+                habitCell(
+                    habits[safe: 3],
+                    width: cellWidth,
+                    height: cellHeight
+                )
+            }
         }
-        .buttonStyle(.plain)
+    }
+
+    // MARK: - Habit Cell
+
+    @ViewBuilder
+    private func habitCell(
+        _ habit: Habit?,
+        width: CGFloat,
+        height: CGFloat
+    ) -> some View {
+
+        if let habit {
+
+            Button {
+                onTap(habit)
+            } label: {
+
+                HabitIconView(icon: habit.icon)
+                    .font(.callout)
+                    .foregroundStyle(habit.colorToken.color)
+                    .frame(
+                        maxWidth: .infinity,
+                        maxHeight: .infinity
+                    )
+                    .padding(AppSpacing.xs)
+                    .background(
+                        habit.colorToken.color.opacity(0.15),
+                        in: RoundedRectangle(
+                            cornerRadius: AppRadius.small,
+                            style: .continuous
+                        )
+                    )
+            }
+            .buttonStyle(.plain)
+            .frame(
+                width: width,
+                height: height
+            )
+
+        } else {
+
+            // Empty slot keeps the 2×2 grid geometry intact.
+            Color.clear
+                .frame(
+                    width: width,
+                    height: height
+                )
+        }
+    }
+
+    // MARK: - Paging
+
+    private var pages: [[Habit]] {
+        guard !habits.isEmpty else {
+            return []
+        }
+
+        return stride(
+            from: 0,
+            to: habits.count,
+            by: pageSize
+        ).map {
+            Array(
+                habits[
+                    $0..<min($0 + pageSize, habits.count)
+                ]
+            )
+        }
     }
 }
 
-#Preview {
-    HabitsMiniCard(habits: Array(HabitsViewModel().habits.prefix(3)), progressText: "5/8") { _ in }
-        .padding()
+// MARK: - Safe Array Access
+
+private extension Array {
+    subscript(safe index: Index) -> Element? {
+        indices.contains(index) ? self[index] : nil
+    }
 }
+
+// MARK: - Preview
+
+#Preview {
+    HabitsMiniCard(
+        habits: HabitsViewModel().habits,
+        progress: 0.6,
+        progressText: "5/8"
+    ) { _ in }
+    .frame(height: 118)
+    .padding()
+}
+
