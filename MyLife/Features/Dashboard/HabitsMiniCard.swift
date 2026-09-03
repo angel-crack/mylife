@@ -181,21 +181,25 @@ struct HabitsMiniCard: View {
                 onTap(habit)
             } label: {
 
-                HabitIconView(icon: habit.icon)
-                    .font(.callout)
-                    .foregroundStyle(habit.colorToken.color)
-                    .frame(
-                        maxWidth: .infinity,
-                        maxHeight: .infinity
-                    )
-                    .padding(AppSpacing.xs)
-                    .background(
-                        habit.colorToken.color.opacity(0.15),
-                        in: RoundedRectangle(
-                            cornerRadius: AppRadius.small,
-                            style: .continuous
-                        )
-                    )
+                ZStack {
+                    RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
+                        .fill(habit.colorToken.color.opacity(0.15))
+
+                    if case .metric = habit.kind {
+                        // Shows how close a tap-to-progress habit is to its goal.
+                        ProgressRing(progress: habit.progressToday, tint: habit.colorToken.color, lineWidth: 3)
+                            .padding(6)
+                    }
+
+                    HabitIconView(icon: habit.icon)
+                        .font(.callout)
+                        .foregroundStyle(habit.colorToken.color)
+                        .padding(AppSpacing.xs)
+                }
+                .frame(
+                    maxWidth: .infinity,
+                    maxHeight: .infinity
+                )
             }
             .buttonStyle(.plain)
             .frame(
