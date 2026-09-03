@@ -7,10 +7,12 @@ import SwiftUI
 
 struct HabitCard: View {
     let habit: Habit
-    let onTap: () -> Void
+    let viewModel: HabitsViewModel
 
     var body: some View {
-        Button(action: onTap) {
+        NavigationLink {
+            HabitDetailView(habitID: habit.id, viewModel: viewModel)
+        } label: {
             VStack(alignment: .leading, spacing: AppSpacing.sm) {
                 HStack(spacing: AppSpacing.md) {
                     iconBadge
@@ -28,7 +30,7 @@ struct HabitCard: View {
 
                     Spacer()
 
-                    indicator
+                    indicatorButton
                 }
 
                 HabitHeatmapGrid(habit: habit)
@@ -47,6 +49,17 @@ struct HabitCard: View {
             .foregroundStyle(habit.colorToken.color)
             .frame(width: 36, height: 36)
             .background(habit.colorToken.color.opacity(0.15), in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+    }
+
+    /// A nested button so tapping the checkbox/ring registers progress without
+    /// triggering the surrounding NavigationLink to the detail screen.
+    private var indicatorButton: some View {
+        Button {
+            viewModel.toggleCompletion(for: habit)
+        } label: {
+            indicator
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -69,15 +82,17 @@ struct HabitCard: View {
 }
 
 #Preview {
-    VStack(spacing: AppSpacing.md) {
-        HabitCard(
-            habit: Habit(name: "No Sugar", icon: .symbol("cube.fill"), colorToken: .purple, kind: .boolean, history: (0..<30).map { _ in HabitDayRecord(date: Date(), value: Bool.random() ? 1 : 0) }),
-            onTap: {}
-        )
-        HabitCard(
-            habit: Habit(name: "Drink Water", icon: .symbol("drop.fill"), colorToken: .blue, kind: .metric(target: 8, unit: "glasses"), history: (0..<30).map { _ in HabitDayRecord(date: Date(), value: Double.random(in: 0...9)) }),
-            onTap: {}
-        )
+    NavigationStack {
+        VStack(spacing: AppSpacing.md) {
+            HabitCard(
+                habit: Habit(name: "No Sugar", icon: .symbol("cube.fill"), colorToken: .purple, kind: .boolean, history: (0..<30).map { _ in HabitDayRecord(date: Date(), value: Bool.random() ? 1 : 0) }),
+                viewModel: HabitsViewModel()
+            )
+            HabitCard(
+                habit: Habit(name: "Drink Water", icon: .symbol("drop.fill"), colorToken: .blue, kind: .metric(target: 8, unit: "glasses"), history: (0..<30).map { _ in HabitDayRecord(date: Date(), value: Double.random(in: 0...9)) }),
+                viewModel: HabitsViewModel()
+            )
+        }
+        .padding()
     }
-    .padding()
 }

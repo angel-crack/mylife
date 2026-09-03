@@ -52,6 +52,27 @@ final class HabitsViewModel {
         habits.append(habit)
     }
 
+    func updateHabit(_ id: UUID, with draft: NewHabitDraft) {
+        guard let index = habits.firstIndex(where: { $0.id == id }) else { return }
+        let existing = habits[index]
+        habits[index] = Habit(
+            id: existing.id,
+            name: draft.name,
+            descriptionText: draft.description,
+            icon: draft.icon,
+            colorToken: draft.colorToken,
+            direction: draft.direction,
+            category: draft.category,
+            streakObjective: draft.streakObjective,
+            kind: draft.kind,
+            history: existing.history
+        )
+    }
+
+    func deleteHabit(_ id: UUID) {
+        habits.removeAll { $0.id == id }
+    }
+
     /// The dates represented by the last 7 entries of each habit's history, oldest first.
     var recentDays: [Date] {
         let calendar = Calendar.current

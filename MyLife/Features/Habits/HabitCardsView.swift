@@ -12,9 +12,7 @@ struct HabitCardsView: View {
         ScrollView {
             VStack(spacing: AppSpacing.md) {
                 ForEach(viewModel.habits) { habit in
-                    HabitCard(habit: habit) {
-                        viewModel.toggleCompletion(for: habit)
-                    }
+                    HabitCard(habit: habit, viewModel: viewModel)
                 }
             }
             .padding()

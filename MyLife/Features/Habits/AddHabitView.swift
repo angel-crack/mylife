@@ -23,6 +23,7 @@ struct NewHabitDraft {
 
 struct AddHabitView: View {
     let onSave: (NewHabitDraft) -> Void
+    private let isEditing: Bool
 
     @Environment(\.dismiss) private var dismiss
 
@@ -44,20 +45,59 @@ struct AddHabitView: View {
     ]
     private static let gridColumns = Array(repeating: GridItem(.flexible()), count: 5)
 
-    @State private var name = ""
-    @State private var description = ""
-    @State private var iconMode: IconMode = .symbol
-    @State private var selectedSymbol = AddHabitView.symbolChoices[0]
-    @State private var emojiText = ""
-    @State private var colorToken: HabitColorToken = .blue
-    @State private var direction: HabitDirection = .build
+    @State private var name: String
+    @State private var description: String
+    @State private var iconMode: IconMode
+    @State private var selectedSymbol: String
+    @State private var emojiText: String
+    @State private var colorToken: HabitColorToken
+    @State private var direction: HabitDirection
 
     @State private var isAdvancedExpanded = false
-    @State private var streakObjective: StreakObjective = .daily
-    @State private var category: HabitCategory = .other
-    @State private var registrationStyle: RegistrationStyle = .stepByStep
-    @State private var customLabel = ""
-    @State private var customTarget: Double = 1
+    @State private var streakObjective: StreakObjective
+    @State private var category: HabitCategory
+    @State private var registrationStyle: RegistrationStyle
+    @State private var customLabel: String
+    @State private var customTarget: Double
+
+    init(habit: Habit? = nil, onSave: @escaping (NewHabitDraft) -> Void) {
+        self.onSave = onSave
+        self.isEditing = habit != nil
+
+        _name = State(initialValue: habit?.name ?? "")
+        _description = State(initialValue: habit?.descriptionText ?? "")
+
+        switch habit?.icon {
+        case .symbol(let symbol):
+            _iconMode = State(initialValue: .symbol)
+            _selectedSymbol = State(initialValue: symbol)
+            _emojiText = State(initialValue: "")
+        case .emoji(let emoji):
+            _iconMode = State(initialValue: .emoji)
+            _selectedSymbol = State(initialValue: Self.symbolChoices[0])
+            _emojiText = State(initialValue: emoji)
+        case .none:
+            _iconMode = State(initialValue: .symbol)
+            _selectedSymbol = State(initialValue: Self.symbolChoices[0])
+            _emojiText = State(initialValue: "")
+        }
+
+        _colorToken = State(initialValue: habit?.colorToken ?? .blue)
+        _direction = State(initialValue: habit?.direction ?? .build)
+        _streakObjective = State(initialValue: habit?.streakObjective ?? .daily)
+        _category = State(initialValue: habit?.category ?? .other)
+
+        switch habit?.kind {
+        case .metric(let target, let unit):
+            _registrationStyle = State(initialValue: .custom)
+            _customLabel = State(initialValue: unit)
+            _customTarget = State(initialValue: target)
+        default:
+            _registrationStyle = State(initialValue: .stepByStep)
+            _customLabel = State(initialValue: "")
+            _customTarget = State(initialValue: 1)
+        }
+    }
 
     private var icon: HabitIcon {
         switch iconMode {
@@ -78,14 +118,14 @@ struct AddHabitView: View {
                 typeSection
                 advancedSettingsSection
             }
-            .navigationTitle("New Habit")
+            .navigationTitle(isEditing ? "Edit Habit" : "New Habit")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: save)
+                    Button(isEditing ? "Update" : "Save", action: save)
                         .disabled(isSaveDisabled)
                 }
             }
