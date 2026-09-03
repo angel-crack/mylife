@@ -110,6 +110,7 @@ struct HabitWeekEditorView: View {
                 .foregroundStyle(AppColors.secondaryText)
 
             Button {
+                Haptics.light()
                 viewModel.setValue(for: currentHabit, date: selectedDate, value: selectedValue >= 1 ? 0 : 1)
             } label: {
                 Image(systemName: selectedValue >= 1 ? "checkmark.circle.fill" : "circle")
@@ -142,6 +143,7 @@ struct HabitWeekEditorView: View {
             } else {
                 HStack(spacing: AppSpacing.lg) {
                     Button {
+                        Haptics.light()
                         viewModel.setValue(for: currentHabit, date: selectedDate, value: max(0, selectedValue - 1))
                     } label: {
                         Image(systemName: "minus.circle.fill")
@@ -166,6 +168,7 @@ struct HabitWeekEditorView: View {
                     .clipped()
 
                     Button {
+                        Haptics.light()
                         viewModel.setValue(for: currentHabit, date: selectedDate, value: selectedValue + 1)
                     } label: {
                         Image(systemName: "plus.circle.fill")

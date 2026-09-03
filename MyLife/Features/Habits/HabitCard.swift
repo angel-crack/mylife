@@ -10,6 +10,7 @@ struct HabitCard: View {
     let viewModel: HabitsViewModel
 
     @State private var isPresentingWeekEditor = false
+    @State private var cardScale: CGFloat = 1
 
     var body: some View {
         NavigationLink {
@@ -43,8 +44,16 @@ struct HabitCard: View {
             .shadow(color: .black.opacity(0.04), radius: 3, y: 1)
         }
         .buttonStyle(.plain)
+        .scaleEffect(cardScale)
         .highPriorityGesture(
             LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+                Haptics.rigid()
+                withAnimation(.easeOut(duration: 0.12)) {
+                    cardScale = 1.03
+                }
+                withAnimation(.easeInOut(duration: 0.15).delay(0.12)) {
+                    cardScale = 1
+                }
                 isPresentingWeekEditor = true
             }
         )
@@ -65,6 +74,12 @@ struct HabitCard: View {
     /// without triggering the surrounding NavigationLink to the detail screen.
     private var indicatorButton: some View {
         Button {
+            switch habit.kind {
+            case .boolean:
+                Haptics.light()
+            case .metric:
+                Haptics.medium()
+            }
             viewModel.toggleCompletion(for: habit)
         } label: {
             indicator
