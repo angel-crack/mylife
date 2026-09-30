@@ -76,10 +76,32 @@ enum HabitKind: Hashable {
 }
 
 /// A single day's recorded value for a habit (0/1 for boolean, a raw count for metric).
-struct HabitDayRecord: Identifiable, Hashable {
+struct HabitDayRecord: Identifiable, Hashable, Codable {
     let id = UUID()
     let date: Date
     var value: Double
+
+    init(date: Date, value: Double) {
+        self.date = date
+        self.value = value
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case date
+        case value
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        date = try container.decode(Date.self, forKey: .date)
+        value = try container.decode(Double.self, forKey: .value)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(date, forKey: .date)
+        try container.encode(value, forKey: .value)
+    }
 }
 
 struct Habit: Identifiable, Hashable {

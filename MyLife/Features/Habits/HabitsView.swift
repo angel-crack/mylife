@@ -4,10 +4,15 @@
 //
 
 import SwiftUI
+import SwiftData
 
 struct HabitsView: View {
-    @State private var viewModel = HabitsViewModel()
+    @State private var viewModel: HabitsViewModel
     @State private var isPresentingAddHabit = false
+
+    init(repository: HabitRepository) {
+        _viewModel = State(initialValue: HabitsViewModel(repository: repository))
+    }
 
     var body: some View {
         NavigationStack {
@@ -55,5 +60,6 @@ struct HabitsView: View {
 }
 
 #Preview {
-    HabitsView()
+    let container = try! ModelContainer(for: PersistedHabit.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    HabitsView(repository: HabitRepository(modelContext: container.mainContext))
 }

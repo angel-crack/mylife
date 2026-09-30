@@ -12,14 +12,18 @@ import SwiftData
 struct MyLifeApp: App {
     let modelContainer: ModelContainer
     let eventRepository: EventRepository
+    let habitRepository: HabitRepository
 
     init() {
         do {
             let container = try PersistenceConfiguration.makeContainer()
             let repository = EventRepository(modelContext: container.mainContext)
+            let habitRepository = HabitRepository(modelContext: container.mainContext)
             try repository.seedMockEventsIfNeeded(MockDataService().dailySummary(for: Date()).events)
+            try habitRepository.seedMockHabitsIfNeeded(MockDataService().dailySummary(for: Date()).habits)
             self.modelContainer = container
             self.eventRepository = repository
+            self.habitRepository = habitRepository
         } catch {
             fatalError("Unable to initialize local persistence: \(error)")
         }
@@ -27,9 +31,10 @@ struct MyLifeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootTabView(eventRepository: eventRepository)
+            RootTabView(eventRepository: eventRepository, habitRepository: habitRepository)
         }
         .modelContainer(modelContainer)
         .environment(\.eventRepository, eventRepository)
+        .environment(\.habitRepository, habitRepository)
     }
 }

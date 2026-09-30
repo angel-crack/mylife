@@ -9,18 +9,20 @@ import Foundation
 final class DashboardViewModel: HabitProgressStore {
     private let dataProvider: DataProviding
     private let eventRepository: EventRepository
+    private let habitRepository: HabitRepository
 
     private(set) var summary: DailySummary
     private(set) var habits: [Habit]
     private(set) var events: [Event]
     private(set) var eventErrorMessage: String?
 
-    init(repository: EventRepository, dataProvider: DataProviding = MockDataService()) {
+    init(repository: EventRepository, habitRepository: HabitRepository, dataProvider: DataProviding = MockDataService()) {
         self.dataProvider = dataProvider
         self.eventRepository = repository
+        self.habitRepository = habitRepository
         let summary = dataProvider.dailySummary(for: Date())
         self.summary = summary
-        self.habits = summary.habits
+        self.habits = (try? habitRepository.fetchHabits()) ?? summary.habits
         self.events = []
         self.eventErrorMessage = nil
         loadEvents()
@@ -28,7 +30,7 @@ final class DashboardViewModel: HabitProgressStore {
 
     func refresh() {
         summary = dataProvider.dailySummary(for: Date())
-        habits = summary.habits
+        habits = (try? habitRepository.fetchHabits()) ?? summary.habits
         loadEvents()
     }
 
@@ -40,12 +42,14 @@ final class DashboardViewModel: HabitProgressStore {
         case .metric:
             habits[index].todayValue += 1
         }
+        try? habitRepository.save(habits[index])
     }
 
     func setValue(for habit: Habit, date: Date, value: Double) {
         guard let habitIndex = habits.firstIndex(where: { $0.id == habit.id }) else { return }
         guard let dayIndex = habits[habitIndex].history.firstIndex(where: { Calendar.current.isDate($0.date, inSameDayAs: date) }) else { return }
         habits[habitIndex].history[dayIndex].value = value
+        try? habitRepository.save(habits[habitIndex])
     }
 
     var greeting: String {

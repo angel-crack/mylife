@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import SwiftData
 
 enum HabitsViewMode: String, CaseIterable {
     case cards
@@ -13,13 +14,16 @@ enum HabitsViewMode: String, CaseIterable {
 @Observable
 final class HabitsViewModel: HabitProgressStore {
     private let dataProvider: DataProviding
+    private let habitRepository: HabitRepository
 
     private(set) var habits: [Habit]
     var viewMode: HabitsViewMode = .cards
 
-    init(dataProvider: DataProviding = MockDataService()) {
+    init(repository: HabitRepository? = nil, dataProvider: DataProviding = MockDataService()) {
         self.dataProvider = dataProvider
-        self.habits = dataProvider.dailySummary(for: Date()).habits
+        self.habitRepository = repository ?? Self.previewRepository()
+        let mockHabits = dataProvider.dailySummary(for: Date()).habits
+        self.habits = (try? self.habitRepository.fetchHabits()) ?? mockHabits
     }
 
     func toggleCompletion(for habit: Habit) {
@@ -30,11 +34,13 @@ final class HabitsViewModel: HabitProgressStore {
         case .metric:
             habits[index].todayValue += 1
         }
+        try? habitRepository.save(habits[index])
     }
 
     func setTodayValue(for habit: Habit, value: Double) {
         guard let index = habits.firstIndex(where: { $0.id == habit.id }) else { return }
         habits[index].todayValue = value
+        try? habitRepository.save(habits[index])
     }
 
     /// Sets the recorded value for any day in `habit`'s history (used by the week editor).
@@ -42,6 +48,7 @@ final class HabitsViewModel: HabitProgressStore {
         guard let habitIndex = habits.firstIndex(where: { $0.id == habit.id }) else { return }
         guard let dayIndex = habits[habitIndex].history.firstIndex(where: { Calendar.current.isDate($0.date, inSameDayAs: date) }) else { return }
         habits[habitIndex].history[dayIndex].value = value
+        try? habitRepository.save(habits[habitIndex])
     }
 
     func addHabit(from draft: NewHabitDraft) {
@@ -62,6 +69,7 @@ final class HabitsViewModel: HabitProgressStore {
             history: history
         )
         habits.append(habit)
+        try? habitRepository.save(habit)
     }
 
     func updateHabit(_ id: UUID, with draft: NewHabitDraft) {
@@ -79,10 +87,13 @@ final class HabitsViewModel: HabitProgressStore {
             kind: draft.kind,
             history: existing.history
         )
+        try? habitRepository.save(habits[index])
     }
 
     func deleteHabit(_ id: UUID) {
+        guard let habit = habits.first(where: { $0.id == id }) else { return }
         habits.removeAll { $0.id == id }
+        try? habitRepository.delete(habit)
     }
 
     /// The dates represented by the last 7 entries of each habit's history, oldest first.
@@ -91,5 +102,10 @@ final class HabitsViewModel: HabitProgressStore {
         return (0..<7).reversed().compactMap { offset in
             calendar.date(byAdding: .day, value: -offset, to: Date())
         }
+    }
+
+    private static func previewRepository() -> HabitRepository {
+        let container = try! ModelContainer(for: PersistedHabit.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        return HabitRepository(modelContext: container.mainContext)
     }
 }

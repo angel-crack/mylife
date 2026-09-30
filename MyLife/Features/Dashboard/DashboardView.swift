@@ -10,8 +10,8 @@ struct DashboardView: View {
     @State private var viewModel: DashboardViewModel
     private let metricCardHeight: CGFloat = 118
 
-    init(repository: EventRepository) {
-        _viewModel = State(initialValue: DashboardViewModel(repository: repository))
+    init(repository: EventRepository, habitRepository: HabitRepository) {
+        _viewModel = State(initialValue: DashboardViewModel(repository: repository, habitRepository: habitRepository))
     }
 
     var body: some View {
@@ -83,5 +83,6 @@ private struct TodaysActivityCard: View {
 
 #Preview {
     let container = try! ModelContainer(for: PersistedEvent.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
-    DashboardView(repository: EventRepository(modelContext: container.mainContext))
+    let habitContainer = try! ModelContainer(for: PersistedHabit.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    DashboardView(repository: EventRepository(modelContext: container.mainContext), habitRepository: HabitRepository(modelContext: habitContainer.mainContext))
 }

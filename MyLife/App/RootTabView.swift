@@ -8,6 +8,7 @@ import SwiftData
 
 struct RootTabView: View {
     let eventRepository: EventRepository
+    let habitRepository: HabitRepository
     @AppStorage("appearanceMode") private var appearanceModeRaw: String = AppearanceMode.system.rawValue
     @State private var tabSelection = TabSelectionStore()
 
@@ -15,7 +16,7 @@ struct RootTabView: View {
         @Bindable var tabSelection = tabSelection
 
         TabView(selection: $tabSelection.selection) {
-            DashboardView(repository: eventRepository)
+            DashboardView(repository: eventRepository, habitRepository: habitRepository)
                 .tabItem { Label("Dashboard", systemImage: "square.grid.2x2.fill") }
                 .tag(AppTab.dashboard)
 
@@ -31,7 +32,7 @@ struct RootTabView: View {
                 .tabItem { Label("Health", systemImage: "heart.fill") }
                 .tag(AppTab.health)
 
-            HabitsView()
+            HabitsView(repository: habitRepository)
                 .tabItem { Label("Habits", systemImage: "checkmark.circle.fill") }
                 .tag(AppTab.habits)
         }
@@ -41,6 +42,6 @@ struct RootTabView: View {
 }
 
 #Preview {
-    let container = try! ModelContainer(for: PersistedEvent.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
-    RootTabView(eventRepository: EventRepository(modelContext: container.mainContext))
+    let container = try! ModelContainer(for: PersistedEvent.self, PersistedHabit.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    RootTabView(eventRepository: EventRepository(modelContext: container.mainContext), habitRepository: HabitRepository(modelContext: container.mainContext))
 }
