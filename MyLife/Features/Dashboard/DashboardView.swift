@@ -4,10 +4,15 @@
 //
 
 import SwiftUI
+import SwiftData
 
 struct DashboardView: View {
-    @State private var viewModel = DashboardViewModel()
+    @State private var viewModel: DashboardViewModel
     private let metricCardHeight: CGFloat = 118
+
+    init(repository: EventRepository) {
+        _viewModel = State(initialValue: DashboardViewModel(repository: repository))
+    }
 
     var body: some View {
         NavigationStack {
@@ -33,7 +38,13 @@ struct DashboardView: View {
 
                     VStack(alignment: .leading, spacing: AppSpacing.sm) {
                         SectionHeader(title: "Today's Activity")
-                        TodaysActivityCard(events: viewModel.todaysEvents)
+                        if let errorMessage = viewModel.eventErrorMessage {
+                            EmptyStateView(symbolName: "exclamationmark.triangle", title: "Activity unavailable", message: errorMessage)
+                        } else if viewModel.todaysEvents.isEmpty {
+                            EmptyStateView(symbolName: "clock", title: "No activity yet", message: "MyLife will automatically collect your activity as data sources become connected.")
+                        } else {
+                            TodaysActivityCard(events: viewModel.todaysEvents)
+                        }
                     }
                     .padding(.horizontal, AppSpacing.lg)
                 }
@@ -71,5 +82,6 @@ private struct TodaysActivityCard: View {
 }
 
 #Preview {
-    DashboardView()
+    let container = try! ModelContainer(for: PersistedEvent.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    DashboardView(repository: EventRepository(modelContext: container.mainContext))
 }

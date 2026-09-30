@@ -78,28 +78,30 @@ final class MockDataService: DataProviding {
         // EventFactory the same way a real HealthKit/Core Location/Shortcuts
         // collector eventually will.
         var events: [Event] = [
-            EventFactory.create(type: .sleepStarted, source: .healthKit, timestamp: sleep.startDate),
-            EventFactory.create(type: .sleepEnded, source: .healthKit, timestamp: sleep.endDate),
-            EventFactory.create(type: .tripStarted, source: .coreLocation, timestamp: trips[0].startDate),
-            EventFactory.create(type: .arrivedAtPlace, source: .coreLocation, timestamp: trips[0].endDate),
-            EventFactory.create(type: .habitCompleted, source: .mock, timestamp: time(7, 30)),
-            EventFactory.create(type: .tripStarted, source: .coreLocation, timestamp: trips[1].startDate),
+            EventFactory.create(type: .sleepStarted, source: .healthKit, timestamp: sleep.startDate, sourceEventId: "mock-sleep-started"),
+            EventFactory.create(type: .sleepEnded, source: .healthKit, timestamp: sleep.endDate, sourceEventId: "mock-sleep-ended"),
+            EventFactory.create(type: .tripStarted, source: .coreLocation, timestamp: trips[0].startDate, sourceEventId: "mock-morning-trip-started"),
+            EventFactory.create(type: .arrivedAtPlace, source: .coreLocation, timestamp: trips[0].endDate, sourceEventId: "mock-work-arrival"),
+            EventFactory.create(type: .habitCompleted, source: .mock, timestamp: time(7, 30), sourceEventId: "mock-habit-completed"),
+            EventFactory.create(type: .tripStarted, source: .coreLocation, timestamp: trips[1].startDate, sourceEventId: "mock-evening-trip-started"),
             EventFactory.create(
                 type: .workoutStarted,
                 source: .healthKit,
                 timestamp: workouts[0].startDate,
+                sourceEventId: "mock-workout-started",
                 payload: WorkoutPayload(activity: workouts[0].type.rawValue, duration: workouts[0].duration, calories: workouts[0].caloriesBurned ?? 0)
             ),
             EventFactory.create(
                 type: .workoutEnded,
                 source: .healthKit,
                 timestamp: workouts[0].endDate,
+                sourceEventId: "mock-workout-ended",
                 payload: WorkoutPayload(activity: workouts[0].type.rawValue, duration: workouts[0].duration, calories: workouts[0].caloriesBurned ?? 0)
             ),
-            EventFactory.create(type: .arrivedAtPlace, source: .coreLocation, timestamp: trips[1].endDate)
+            EventFactory.create(type: .arrivedAtPlace, source: .coreLocation, timestamp: trips[1].endDate, sourceEventId: "mock-home-arrival")
         ]
         events.append(contentsOf: transactions.map {
-            EventFactory.create(type: .expenseDetected, source: .mock, timestamp: $0.date)
+            EventFactory.create(type: .expenseDetected, source: .mock, timestamp: $0.date, sourceEventId: "mock-expense-\($0.id.uuidString)")
         })
         events.sort { $0.timestamp < $1.timestamp }
 

@@ -6,14 +6,30 @@
 //
 
 import SwiftUI
+import SwiftData
 
-// SwiftData persistence (local storage of Events, Transactions, etc.) will be
-// wired up here in a later step. The app runs entirely on mock data for now.
 @main
 struct MyLifeApp: App {
+    let modelContainer: ModelContainer
+    let eventRepository: EventRepository
+
+    init() {
+        do {
+            let container = try PersistenceConfiguration.makeContainer()
+            let repository = EventRepository(modelContext: container.mainContext)
+            try repository.seedMockEventsIfNeeded(MockDataService().dailySummary(for: Date()).events)
+            self.modelContainer = container
+            self.eventRepository = repository
+        } catch {
+            fatalError("Unable to initialize local persistence: \(error)")
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
-            RootTabView()
+            RootTabView(eventRepository: eventRepository)
         }
+        .modelContainer(modelContainer)
+        .environment(\.eventRepository, eventRepository)
     }
 }

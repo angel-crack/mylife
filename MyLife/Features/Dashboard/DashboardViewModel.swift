@@ -8,20 +8,28 @@ import Foundation
 @Observable
 final class DashboardViewModel: HabitProgressStore {
     private let dataProvider: DataProviding
+    private let eventRepository: EventRepository
 
     private(set) var summary: DailySummary
     private(set) var habits: [Habit]
+    private(set) var events: [Event]
+    private(set) var eventErrorMessage: String?
 
-    init(dataProvider: DataProviding = MockDataService()) {
+    init(repository: EventRepository, dataProvider: DataProviding = MockDataService()) {
         self.dataProvider = dataProvider
+        self.eventRepository = repository
         let summary = dataProvider.dailySummary(for: Date())
         self.summary = summary
         self.habits = summary.habits
+        self.events = []
+        self.eventErrorMessage = nil
+        loadEvents()
     }
 
     func refresh() {
         summary = dataProvider.dailySummary(for: Date())
         habits = summary.habits
+        loadEvents()
     }
 
     func toggleCompletion(for habit: Habit) {
@@ -63,7 +71,7 @@ final class DashboardViewModel: HabitProgressStore {
     }
 
     var todaysEvents: [Event] {
-        summary.events
+        events.filter { Calendar.current.isDate($0.timestamp, inSameDayAs: Date()) }
     }
 
     var incompleteHabits: [Habit] {
@@ -77,5 +85,15 @@ final class DashboardViewModel: HabitProgressStore {
     var habitsProgress: Double {
         guard !habits.isEmpty else { return 0 }
         return Double(habits.filter(\.isCompletedToday).count) / Double(habits.count)
+    }
+
+    private func loadEvents() {
+        do {
+            events = try eventRepository.fetchEvents()
+            eventErrorMessage = nil
+        } catch {
+            events = []
+            eventErrorMessage = "Unable to load activity: \(error.localizedDescription)"
+        }
     }
 }

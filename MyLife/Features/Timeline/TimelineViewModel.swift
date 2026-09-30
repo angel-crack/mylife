@@ -8,19 +8,30 @@ import Foundation
 @Observable
 final class TimelineViewModel {
     private let dataProvider: DataProviding
+    private let eventRepository: EventRepository
 
     private(set) var events: [Event]
+    private(set) var errorMessage: String?
 
-    init(dataProvider: DataProviding = MockDataService()) {
+    init(repository: EventRepository, dataProvider: DataProviding = MockDataService()) {
         self.dataProvider = dataProvider
-        self.events = Self.sorted(dataProvider.dailySummary(for: Date()).events)
+        self.eventRepository = repository
+        self.events = []
+        self.errorMessage = nil
+        load()
     }
 
     func refresh() {
-        events = Self.sorted(dataProvider.dailySummary(for: Date()).events)
+        load()
     }
 
-    private static func sorted(_ events: [Event]) -> [Event] {
-        events.sorted { $0.timestamp < $1.timestamp }
+    private func load() {
+        do {
+            events = try eventRepository.fetchEvents()
+            errorMessage = nil
+        } catch {
+            events = []
+            errorMessage = "Unable to load activity: \(error.localizedDescription)"
+        }
     }
 }

@@ -4,8 +4,10 @@
 //
 
 import SwiftUI
+import SwiftData
 
 struct RootTabView: View {
+    let eventRepository: EventRepository
     @AppStorage("appearanceMode") private var appearanceModeRaw: String = AppearanceMode.system.rawValue
     @State private var tabSelection = TabSelectionStore()
 
@@ -13,11 +15,11 @@ struct RootTabView: View {
         @Bindable var tabSelection = tabSelection
 
         TabView(selection: $tabSelection.selection) {
-            DashboardView()
+            DashboardView(repository: eventRepository)
                 .tabItem { Label("Dashboard", systemImage: "square.grid.2x2.fill") }
                 .tag(AppTab.dashboard)
 
-            TimelineView()
+            TimelineView(repository: eventRepository)
                 .tabItem { Label("Timeline", systemImage: "clock.fill") }
                 .tag(AppTab.timeline)
 
@@ -39,5 +41,6 @@ struct RootTabView: View {
 }
 
 #Preview {
-    RootTabView()
+    let container = try! ModelContainer(for: PersistedEvent.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    RootTabView(eventRepository: EventRepository(modelContext: container.mainContext))
 }

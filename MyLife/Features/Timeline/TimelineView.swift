@@ -4,16 +4,29 @@
 //
 
 import SwiftUI
+import SwiftData
 
 struct TimelineView: View {
-    @State private var viewModel = TimelineViewModel()
+    @State private var viewModel: TimelineViewModel
+
+    init(repository: EventRepository) {
+        _viewModel = State(initialValue: TimelineViewModel(repository: repository))
+    }
 
     var body: some View {
         NavigationStack {
-            List(viewModel.events) { event in
-                EventRow(event: event)
+            Group {
+                if let errorMessage = viewModel.errorMessage {
+                    EmptyStateView(symbolName: "exclamationmark.triangle", title: "Activity unavailable", message: errorMessage)
+                } else if viewModel.events.isEmpty {
+                    EmptyStateView(symbolName: "clock", title: "No activity yet", message: "MyLife will automatically collect your activity as data sources become connected.")
+                } else {
+                    List(viewModel.events) { event in
+                        EventRow(event: event)
+                    }
+                    .listStyle(.plain)
+                }
             }
-            .listStyle(.plain)
             .navigationTitle("Timeline")
             .refreshable { viewModel.refresh() }
         }
@@ -21,5 +34,5 @@ struct TimelineView: View {
 }
 
 #Preview {
-    TimelineView()
+    TimelineView(repository: EventRepository(modelContext: try! ModelContainer(for: PersistedEvent.self).mainContext))
 }
