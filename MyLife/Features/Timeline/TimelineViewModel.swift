@@ -13,10 +13,14 @@ final class TimelineViewModel {
 
     init(dataProvider: DataProviding = MockDataService()) {
         self.dataProvider = dataProvider
-        self.events = dataProvider.dailySummary(for: Date()).events
+        self.events = Self.sorted(dataProvider.dailySummary(for: Date()).events)
     }
 
     func refresh() {
-        events = dataProvider.dailySummary(for: Date()).events
+        events = Self.sorted(dataProvider.dailySummary(for: Date()).events)
+    }
+
+    private static func sorted(_ events: [Event]) -> [Event] {
+        events.sorted { $0.timestamp < $1.timestamp }
     }
 }

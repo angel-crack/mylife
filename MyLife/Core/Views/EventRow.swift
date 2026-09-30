@@ -22,13 +22,11 @@ struct EventRow: View {
                 .frame(width: 20)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(event.title)
+                Text(event.type.displayName)
                     .font(AppTypography.body)
-                if let subtitle = event.subtitle {
-                    Text(subtitle)
-                        .font(AppTypography.caption)
-                        .foregroundStyle(AppColors.secondaryText)
-                }
+                Text(event.source.displayName)
+                    .font(AppTypography.caption)
+                    .foregroundStyle(AppColors.secondaryText)
             }
 
             Spacer()

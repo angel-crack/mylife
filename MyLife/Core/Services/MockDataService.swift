@@ -24,18 +24,15 @@ final class MockDataService: DataProviding {
         // Sleep: last night 23:02 -> this morning 06:58
         let sleep = SleepSession(startDate: time(23, 2, dayOffset: -1), endDate: time(6, 58))
 
-        // Trips: left home, arrived at work
+        // Trips: to work in the morning, back home in the evening.
         let trips = [
-            Trip(startDate: time(8, 2), endDate: time(8, 41), originName: "Home", destinationName: "Work", mode: .driving)
+            Trip(startDate: time(8, 2), endDate: time(8, 41), originName: "Home", destinationName: "Work", mode: .driving),
+            Trip(startDate: time(17, 32), endDate: time(20, 1), originName: "Work", destinationName: "Home", mode: .driving)
         ]
-
-        // Work period 09:00 - 17:30
-        let workStart = time(9, 0)
-        let workEnd = time(17, 30)
 
         // One workout in the evening
         let workouts = [
-            Workout(type: .strength, startDate: time(18, 5), endDate: time(18, 50), caloriesBurned: 320, distanceMeters: nil)
+            Workout(type: .strength, startDate: time(18, 5), endDate: time(19, 32), caloriesBurned: 540, distanceMeters: nil)
         ]
 
         // Several expenses through the day
@@ -77,18 +74,32 @@ final class MockDataService: DataProviding {
             Habit(name: "Sleep by 11pm", icon: .symbol("moon.fill"), colorToken: .red, direction: .build, category: .health, streakObjective: .daily, kind: .boolean, history: booleanHistory(seed: 7, completedToday: false))
         ]
 
-        // Chronological events derived from the raw data above.
+        // Chronological events derived from the raw data above, built through
+        // EventFactory the same way a real HealthKit/Core Location/Shortcuts
+        // collector eventually will.
         var events: [Event] = [
-            Event(timestamp: sleep.startDate, type: .sleepStart, title: "Sleep started"),
-            Event(timestamp: sleep.endDate, type: .sleepEnd, title: "Sleep ended", subtitle: sleep.duration.hoursAndMinutesString),
-            Event(timestamp: trips[0].startDate, type: .locationDeparture, title: "Left \(trips[0].originName ?? "home")"),
-            Event(timestamp: trips[0].endDate, type: .locationArrival, title: "Arrived at \(trips[0].destinationName ?? "destination")"),
-            Event(timestamp: workStart, type: .workStart, title: "Work started"),
-            Event(timestamp: workEnd, type: .workEnd, title: "Work ended"),
-            Event(timestamp: workouts[0].startDate, type: .workoutStart, title: "Workout", subtitle: workouts[0].type.rawValue.capitalized)
+            EventFactory.create(type: .sleepStarted, source: .healthKit, timestamp: sleep.startDate),
+            EventFactory.create(type: .sleepEnded, source: .healthKit, timestamp: sleep.endDate),
+            EventFactory.create(type: .tripStarted, source: .coreLocation, timestamp: trips[0].startDate),
+            EventFactory.create(type: .arrivedAtPlace, source: .coreLocation, timestamp: trips[0].endDate),
+            EventFactory.create(type: .habitCompleted, source: .mock, timestamp: time(7, 30)),
+            EventFactory.create(type: .tripStarted, source: .coreLocation, timestamp: trips[1].startDate),
+            EventFactory.create(
+                type: .workoutStarted,
+                source: .healthKit,
+                timestamp: workouts[0].startDate,
+                payload: WorkoutPayload(activity: workouts[0].type.rawValue, duration: workouts[0].duration, calories: workouts[0].caloriesBurned ?? 0)
+            ),
+            EventFactory.create(
+                type: .workoutEnded,
+                source: .healthKit,
+                timestamp: workouts[0].endDate,
+                payload: WorkoutPayload(activity: workouts[0].type.rawValue, duration: workouts[0].duration, calories: workouts[0].caloriesBurned ?? 0)
+            ),
+            EventFactory.create(type: .arrivedAtPlace, source: .coreLocation, timestamp: trips[1].endDate)
         ]
         events.append(contentsOf: transactions.map {
-            Event(timestamp: $0.date, type: .expense, title: "Expense", subtitle: "\($0.merchant) · $\($0.amount)")
+            EventFactory.create(type: .expenseDetected, source: .mock, timestamp: $0.date)
         })
         events.sort { $0.timestamp < $1.timestamp }
 
