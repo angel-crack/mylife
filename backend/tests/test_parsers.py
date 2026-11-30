@@ -154,3 +154,22 @@ def test_not_transactions_are_ignored():
     assert ignore_reason("Has ingresado de manera exitosa a tu app de Banco de Occidente") == "not a transaction"
     assert ignore_reason("Bancolombia: Tu clave dinamica es 123456") == "verification code"
     assert ignore_reason(BANCOLOMBIA_PURCHASE) is None
+
+
+def test_bancolombia_deposit():
+    t = p("Bancolombia: Recibiste una consignacion por $600,000 desde el corresponsal BARRIO EL DORADO 12 en MONTERIA, el 30/11/26 14:05. "
+          "Si tienes dudas, llamanos: 018000931987. A tu lado siempre.")
+    assert t.parser == "bancolombia.deposit" and t.direction == "in"
+    assert t.amount_minor == 600_000_00 and t.merchant == "BARRIO EL DORADO 12"
+    assert t.occurred_at == datetime(2026, 11, 30, 14, 5, tzinfo=BOG)
+
+
+def test_promotions_are_ignored_but_never_real_transactions():
+    from app.parsers import ignore_reason
+
+    ad = ("Banco de Occidente: Porque tu mascota merece lo mejor. Inscribete al Club y recibe 5% de cashback. "
+          "Aprovecha este beneficio exclusivo! Inscribete aqui: https://example.com/x Aplican TyC: https://example.com/y")
+    assert ignore_reason(ad) == "promotion"
+    assert ignore_reason("Bancolombia: Tu factura vence manana") is None  # unknown, kept for review
+    # A recognized transaction is stored even if it happened to mention a promotion.
+    assert p(BANCOLOMBIA_PURCHASE + " Aprovecha tu descuento en www.example.com") is not None

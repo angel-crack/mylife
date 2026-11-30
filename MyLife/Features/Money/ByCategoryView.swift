@@ -12,7 +12,8 @@ struct ByCategoryView: View {
     @Environment(MoneyStore.self) private var store
     @Binding var filter: MoneyFilter
     @State private var showIncome = false
-    @State private var collapsed: Set<String> = []
+    /// Categories start collapsed: the summary first, open the ones you want.
+    @State private var expanded: Set<String> = []
 
     private struct Group: Identifiable {
         let id: String  // category id or MoneyFilter.uncategorized
@@ -41,19 +42,6 @@ struct ByCategoryView: View {
         let (groups, total) = groups()
         List {
             Section {
-                MoneyFilterBar(filter: $filter, showsDirection: false)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                Picker("Show", selection: $showIncome) {
-                    Text("Expenses").tag(false)
-                    Text("Income").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 0, leading: AppSpacing.lg, bottom: 0, trailing: AppSpacing.lg))
-            }
-
-            Section {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(MoneyStore.format(total, currency: "COP"))
@@ -64,14 +52,30 @@ struct ByCategoryView: View {
                     }
                     Spacer()
                     if !groups.isEmpty {
-                        Button(collapsed.count == groups.count ? "Expand All" : "Collapse All") {
-                            collapsed = collapsed.count == groups.count ? [] : Set(groups.map(\.id))
+                        Button(expanded.isEmpty ? "Expand All" : "Collapse All") {
+                            withAnimation(.snappy) { expanded = expanded.isEmpty ? Set(groups.map(\.id)) : [] }
                         }
                         .font(AppTypography.caption.weight(.semibold))
                     }
                 }
                 if total > 0 { shareBar(groups, total: total) }
             }
+
+            Section {
+                MoneyFilterBar(filter: $filter, showsDirection: false)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                Picker("Show", selection: $showIncome) {
+                    Text("Expenses").tag(false)
+                    Text("Income").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
+            .listSectionSpacing(AppSpacing.md)
 
             if groups.isEmpty && !store.isLoading {
                 Section {
@@ -83,7 +87,7 @@ struct ByCategoryView: View {
 
             ForEach(groups) { group in
                 Section {
-                    if !collapsed.contains(group.id) {
+                    if expanded.contains(group.id) {
                         ForEach(group.items) { t in
                             NavigationLink {
                                 TransactionDetailView(transactionId: t.id)
@@ -105,13 +109,13 @@ struct ByCategoryView: View {
     private func header(_ group: Group, total: Decimal) -> some View {
         Button {
             withAnimation(.snappy) {
-                if collapsed.contains(group.id) { collapsed.remove(group.id) } else { collapsed.insert(group.id) }
+                if expanded.contains(group.id) { expanded.remove(group.id) } else { expanded.insert(group.id) }
             }
         } label: {
             HStack(spacing: AppSpacing.sm) {
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.bold))
-                    .rotationEffect(.degrees(collapsed.contains(group.id) ? 0 : 90))
+                    .rotationEffect(.degrees(expanded.contains(group.id) ? 90 : 0))
                 if let category = group.category {
                     CategoryBadge(category, size: 22)
                 } else {
@@ -139,7 +143,7 @@ struct ByCategoryView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint(collapsed.contains(group.id) ? "Expands the category" : "Collapses the category")
+        .accessibilityHint(expanded.contains(group.id) ? "Collapses the category" : "Expands the category")
     }
 
     /// One bar split by category share.

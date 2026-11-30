@@ -196,6 +196,18 @@ PATTERNS: list[Pattern] = [
         when=lambda m, tz: None,
         counterparty_group=None,
     ),
+    # Bancolombia: Recibiste una consignacion por $600,000 desde el corresponsal BARRIO X en MONTERIA, el 30/11/26 14:05.
+    Pattern(
+        "bancolombia.deposit",
+        "Bancolombia",
+        "transfer_in",
+        re.compile(
+            rf"Recibiste una consignacion por {AMOUNT}(?: desde (?:el )?(?:corresponsal )?(?P<merchant>.+?)(?: en [^,]+)?)?,? el {DATE} (?:a las )?{TIME}",
+            re.I,
+        ),
+        lambda m: "account",
+        counterparty_group=None,
+    ),
 ]
 
 
@@ -236,10 +248,21 @@ _NOT_TRANSACTIONS = re.compile(
 )
 
 
+# Marketing from the same senders: links, sign-up and terms wording. Only checked on
+# messages no parser recognized, so a real transaction is never dropped.
+_PROMOTION = re.compile(
+    r"(https?://|www\.|inscribete|aplican tyc|terminos y condiciones|cashback|beneficio exclusivo|aprovecha|promocion|descuento)",
+    re.I,
+)
+
+
 def ignore_reason(body: str) -> str | None:
     """Why an unparsed message should not be stored at all, or None to keep it for review."""
+    text = normalize(body)
     if looks_like_secret(body):
         return "verification code"
-    if _NOT_TRANSACTIONS.search(normalize(body)):
+    if _NOT_TRANSACTIONS.search(text):
         return "not a transaction"
+    if _PROMOTION.search(text):
+        return "promotion"
     return None

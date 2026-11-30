@@ -43,9 +43,9 @@ struct MoneyFilterBar: View {
                     Button(action: item.clear) { chip(item.label, systemImage: "xmark", active: true, trailingIcon: true) }
                 }
             }
-            .padding(.horizontal, AppSpacing.lg)
             .padding(.vertical, AppSpacing.xs)
         }
+        .scrollClipDisabled()
         .sheet(isPresented: $editing) {
             NavigationStack { MoneyFilterSheet(filter: $filter, showsDirection: showsDirection) }
                 .environment(store)

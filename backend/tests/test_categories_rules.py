@@ -162,3 +162,21 @@ def test_bad_condition_combinations_are_rejected(client):
     assert r.status_code == 422
     r = client.post("/v1/transactions/search", json={"conditions": [{"field": "amount", "op": "contains", "value": "5"}]}, headers=ME)
     assert r.status_code == 422
+
+
+def test_reparse_hides_stored_ads(client):
+    from app.config import get_settings
+    from app.reparse import reparse
+
+    ad = "Banco de Occidente: Inscribete al Club y recibe cashback. Aplican TyC: https://example.com/y"
+    client.portal.call(_insert_unparsed, client.app.state.db, ad)
+    assert len(client.get("/v1/transactions", headers=ME).json()) == 1
+    assert client.portal.call(reparse, client.app.state.db, get_settings()) == {"hidden (promotion)": 1}
+    assert client.get("/v1/transactions", headers=ME).json() == []
+
+
+async def _insert_unparsed(db, body):
+    from datetime import UTC, datetime
+    now = datetime.now(UTC)
+    await db.transactions.insert_one({"_id": "ad1", "ownerSub": "dev|me@example.com", "source": "sms", "sender": None, "body": body,
+                                      "bodyHash": "ad1", "receivedAt": now, "parsed": False, "excluded": False, "createdAt": now})

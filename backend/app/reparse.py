@@ -2,18 +2,19 @@
 
     docker compose exec -T mylife-api python -m app.reparse [--dry-run]
 
-Only touches transactions with parsed=false; fills in what the parser finds and
-applies the owner's rules. Prints counts only.
+Only touches transactions with parsed=false: fills in what the parser finds and
+applies the owner's rules; hides ones now known not to be transactions (ads),
+unless an amount was typed for them. Prints counts only.
 """
 
 import argparse
 import asyncio
 from collections import Counter
-from datetime import UTC
+from datetime import UTC, datetime
 
 from .config import get_settings
 from .db import connect
-from .parsers import parse
+from .parsers import ignore_reason, parse
 from .rules import categorize
 
 
@@ -40,7 +41,14 @@ async def reparse(db, settings, dry_run: bool = False) -> Counter:
     async for tx in db.transactions.find({"parsed": False, "deletedAt": None}):
         parsed = parse(tx["body"], timezone=settings.default_timezone, currency=settings.default_currency)
         if parsed is None:
-            counts["still unrecognized"] += 1
+            reason = ignore_reason(tx["body"])
+            if reason and tx.get("amountMinor") is None:
+                # Now known not to be a transaction (e.g. an ad): hide it like a delete (restorable).
+                counts[f"hidden ({reason})"] += 1
+                if not dry_run:
+                    await db.transactions.update_one({"_id": tx["_id"]}, {"$set": {"deletedAt": datetime.now(UTC), "ignoredReason": reason}})
+            else:
+                counts["still unrecognized"] += 1
             continue
         counts[parsed.parser] += 1
         if dry_run:

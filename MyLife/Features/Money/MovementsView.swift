@@ -17,18 +17,24 @@ struct MovementsView: View {
         let items = store.filtered(filter)
         List {
             Section {
-                MoneyFilterBar(filter: $filter)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
                 HStack(spacing: AppSpacing.sm) {
                     MetricCard(title: "Spent", value: MoneyStore.total(items.filter { $0.counts && $0.isOutgoing }),
                                subtitle: filter.period.label, symbolName: "creditcard.fill", tint: .orange)
                     MetricCard(title: "Received", value: MoneyStore.total(items.filter { $0.counts && !$0.isOutgoing }),
                                subtitle: "\(items.count) movement\(items.count == 1 ? "" : "s")", symbolName: "arrow.down.circle.fill", tint: .green)
                 }
-                .listRowInsets(EdgeInsets(top: 0, leading: AppSpacing.lg, bottom: 0, trailing: AppSpacing.lg))
+                .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
+
+            Section {
+                MoneyFilterBar(filter: $filter)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            .listSectionSpacing(AppSpacing.md)
 
             hints
 
