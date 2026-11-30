@@ -29,6 +29,8 @@ struct MyLifeApp: App {
             AppDependencyManager.shared.add(dependency: repository)
             // Sleep from Apple Health shows up in the Timeline as bedtime / wake-up events.
             HealthStore.shared.eventRepository = repository
+            // Visits and drives: iOS may relaunch the app in the background for these.
+            LocationTracker.shared.configure(container: container, eventRepository: repository)
         } catch {
             fatalError("Unable to initialize local persistence: \(error)")
         }

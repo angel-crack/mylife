@@ -1,0 +1,215 @@
+//
+//  DrivesView.swift
+//  MyLife
+//
+
+import Charts
+import CoreLocation
+import MapKit
+import SwiftUI
+
+extension TimeInterval {
+    /// "1h 25m", "12m"
+    var durationText: String {
+        let minutes = Int((self / 60).rounded())
+        return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
+    }
+}
+
+extension Double {
+    /// Meters as "12.4 km" or "850 m".
+    var distanceText: String {
+        self >= 1000 ? "\((self / 1000).formatted(.number.precision(.fractionLength(1)))) km" : "\(Int(self)) m"
+    }
+}
+
+/// Explains and asks for location + motion permission when something is missing.
+struct LocationSetupCard: View {
+    @Environment(LocationTracker.self) private var tracker
+
+    var body: some View {
+        if !tracker.isEnabled || tracker.authorization == .notDetermined {
+            AppCard {
+                Label("Drives & places", systemImage: "location.circle.fill").font(AppTypography.headline).foregroundStyle(.blue)
+                Text("MyLife can notice when you drive and the places where you spend time, and link your spending to them. It uses iOS visits and motion so GPS is only on while you drive. Everything stays on your iPhone.")
+                    .font(AppTypography.subheadline)
+                    .foregroundStyle(AppColors.secondaryText)
+                Button("Turn On") { tracker.enable() }
+                    .buttonStyle(.borderedProminent)
+            }
+        } else if !tracker.hasAlways {
+            AppCard {
+                Label("Allow location “Always”", systemImage: "location.slash.fill").font(AppTypography.headline).foregroundStyle(AppColors.warning)
+                Text("Drives and places only work in the background with location set to **Always**. Open Settings → MyLife → Location → Always.")
+                    .font(AppTypography.subheadline)
+                    .foregroundStyle(AppColors.secondaryText)
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+                .buttonStyle(.bordered)
+            }
+        } else if tracker.motionAvailable && !tracker.motionAuthorized {
+            AppCard {
+                Label("Allow Motion & Fitness", systemImage: "figure.walk.motion").font(AppTypography.headline).foregroundStyle(AppColors.warning)
+                Text("Drives are detected from motion activity. Turn on Settings → MyLife → Motion & Fitness.")
+                    .font(AppTypography.subheadline)
+                    .foregroundStyle(AppColors.secondaryText)
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+    }
+}
+
+struct DrivesView: View {
+    @Environment(MobilityStore.self) private var store
+    @Environment(LocationTracker.self) private var tracker
+
+    var body: some View {
+        @Bindable var store = store
+        ScrollView {
+            VStack(alignment: .leading, spacing: AppSpacing.lg) {
+                LocationSetupCard()
+
+                if tracker.isRecordingDrive {
+                    Label("Recording a drive…", systemImage: "record.circle")
+                        .font(AppTypography.subheadline.weight(.semibold))
+                        .foregroundStyle(.red)
+                }
+
+                Picker("Period", selection: $store.period) {
+                    ForEach(MobilityStore.Period.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+
+                AppCard {
+                    Label("Time driving", systemImage: "car.fill").font(AppTypography.headline).foregroundStyle(.blue)
+                    HStack {
+                        stat(store.totalDriving.durationText, "Total")
+                        stat(store.averagePerDay.durationText, "Per day")
+                        stat("\(store.drives.count)", "Drives")
+                        stat(store.totalDistance.distanceText, "Distance")
+                    }
+                    if !store.drives.isEmpty {
+                        Chart(store.minutesPerDay, id: \.day) { item in
+                            BarMark(x: .value("Day", item.day, unit: .day), y: .value("Minutes", item.minutes))
+                                .foregroundStyle(.blue.gradient)
+                        }
+                        .chartYAxisLabel("min")
+                        .frame(height: 140)
+                    }
+                }
+
+                if store.drives.isEmpty {
+                    AppCard {
+                        Text(tracker.isEnabled
+                             ? "No drives yet. They appear after you drive for at least 3 minutes (motion history covers the last 7 days)."
+                             : "Turn on drives & places to start.")
+                            .font(AppTypography.subheadline)
+                            .foregroundStyle(AppColors.secondaryText)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                        SectionHeader(title: "Drives")
+                        ForEach(store.drives) { drive in
+                            NavigationLink { DriveDetailView(drive: drive) } label: { DriveRow(drive: drive) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .padding()
+        }
+        .background(AppColors.groupedBackground)
+        .refreshable {
+            await tracker.refreshDrives()
+            store.reload()
+        }
+    }
+
+    private func stat(_ value: String, _ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(AppTypography.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+            Text(title).font(AppTypography.caption).foregroundStyle(AppColors.secondaryText)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct DriveRow: View {
+    @Environment(MobilityStore.self) private var store
+    let drive: PersistedDrive
+
+    var body: some View {
+        let points = drive.points
+        AppCard {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(drive.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                        .font(AppTypography.caption)
+                        .foregroundStyle(AppColors.secondaryText)
+                    Text("\(drive.start.formatted(date: .omitted, time: .shortened)) – \(drive.end.formatted(date: .omitted, time: .shortened))")
+                        .font(AppTypography.headline)
+                    let from = store.placeName(at: points.first), to = store.placeName(at: points.last)
+                    if from != nil || to != nil {
+                        Text("\(from ?? "?") → \(to ?? "?")")
+                            .font(AppTypography.caption)
+                            .foregroundStyle(AppColors.secondaryText)
+                    }
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(drive.duration.durationText).font(AppTypography.headline.monospacedDigit())
+                    Text(points.count > 1 ? drive.distance.distanceText : "no route")
+                        .font(AppTypography.caption)
+                        .foregroundStyle(AppColors.secondaryText)
+                }
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+        }
+    }
+}
+
+struct DriveDetailView: View {
+    @Environment(MobilityStore.self) private var store
+    let drive: PersistedDrive
+
+    var body: some View {
+        let points = drive.points
+        let coords = points.map { CLLocationCoordinate2D(latitude: $0.point.latitude, longitude: $0.point.longitude) }
+        List {
+            Section {
+                if coords.count > 1 {
+                    Map(initialPosition: .automatic) {
+                        MapPolyline(coordinates: coords).stroke(.blue, lineWidth: 5)
+                        if let first = coords.first { Marker(store.placeName(at: points.first) ?? "Start", systemImage: "flag", coordinate: first).tint(.green) }
+                        if let last = coords.last { Marker(store.placeName(at: points.last) ?? "End", systemImage: "flag.checkered", coordinate: last).tint(.red) }
+                    }
+                    .frame(height: 300)
+                    .listRowInsets(EdgeInsets())
+                } else {
+                    Text("No route for this drive: it happened before location was on, or iOS didn't wake the app in time. Time and duration come from motion history.")
+                        .font(AppTypography.subheadline)
+                        .foregroundStyle(AppColors.secondaryText)
+                }
+            }
+            Section {
+                LabeledContent("Start", value: drive.start.formatted(date: .abbreviated, time: .shortened))
+                LabeledContent("End", value: drive.end.formatted(date: .omitted, time: .shortened))
+                LabeledContent("Duration", value: drive.duration.durationText)
+                if coords.count > 1 {
+                    LabeledContent("Distance", value: drive.distance.distanceText)
+                    if drive.duration > 0 {
+                        LabeledContent("Average speed", value: "\(Int(drive.distance / drive.duration * 3.6)) km/h")
+                    }
+                }
+                if let from = store.placeName(at: points.first) { LabeledContent("From", value: from) }
+                if let to = store.placeName(at: points.last) { LabeledContent("To", value: to) }
+            }
+        }
+        .navigationTitle("Drive")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
