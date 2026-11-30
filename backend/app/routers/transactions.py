@@ -1,23 +1,17 @@
 """Transactions reported from bank notifications (iOS Shortcut → App Intent → here)."""
 
-import hashlib
-import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
-from pymongo.errors import DuplicateKeyError
 
 from ..auth import CurrentPrincipal
 from ..config import Settings, get_settings
-from ..parsers import normalize, looks_like_secret, parse
+from ..ingest import store_message
 
 router = APIRouter(prefix="/v1/transactions", tags=["transactions"])
-
-# An SMS and an email for the same charge arrive minutes apart with different wording.
-DUPLICATE_WINDOW = timedelta(minutes=10)
 
 
 class IngestIn(BaseModel):
@@ -69,10 +63,6 @@ def _out(doc: dict) -> TransactionOut:
     return TransactionOut(id=doc["_id"], **{k: v for k, v in doc.items() if k in TransactionOut.model_fields and k != "id"})
 
 
-def _body_hash(body: str) -> str:
-    return hashlib.sha256(normalize(body).lower().encode()).hexdigest()
-
-
 @router.post("/ingest", response_model=IngestOut, status_code=status.HTTP_201_CREATED)
 async def ingest(
     payload: IngestIn,
@@ -81,64 +71,20 @@ async def ingest(
     response: Response,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> IngestOut:
-    db = request.app.state.db
-    now = datetime.now(UTC)
-    parsed = parse(payload.body, timezone=settings.default_timezone, currency=settings.default_currency)
-    if parsed is None and looks_like_secret(payload.body):
+    outcome, doc = await store_message(
+        request.app.state.db,
+        principal.sub,
+        source=payload.source,
+        body=payload.body,
+        sender=payload.sender,
+        received_at=payload.receivedAt,
+        settings=settings,
+    )
+    if outcome == "secret":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Looks like a verification code; not stored")
-
-    body_hash = _body_hash(payload.body)
-    existing = await db.transactions.find_one({"ownerSub": principal.sub, "bodyHash": body_hash})
-    if existing is None and parsed is not None:
-        # Same charge reported through another channel (SMS + email).
-        query: dict = {
-            "ownerSub": principal.sub,
-            "parsed": True,
-            "amountMinor": parsed.amount_minor,
-            "direction": parsed.direction,
-            "occurredAt": {"$gte": parsed.occurred_at - DUPLICATE_WINDOW, "$lte": parsed.occurred_at + DUPLICATE_WINDOW},
-        }
-        if parsed.instrument_last4:
-            query["instrumentLast4"] = parsed.instrument_last4
-        existing = await db.transactions.find_one(query)
-    if existing is not None:
+    if outcome == "duplicate":
         response.status_code = status.HTTP_200_OK
-        return IngestOut(duplicate=True, transaction=_out(existing))
-
-    doc: dict = {
-        "_id": str(uuid.uuid4()),
-        "ownerSub": principal.sub,
-        "source": payload.source,
-        "sender": payload.sender,
-        "body": payload.body,
-        "bodyHash": body_hash,
-        "receivedAt": payload.receivedAt or now,
-        "parsed": parsed is not None,
-        "excluded": False,
-        "createdAt": now,
-    }
-    if parsed is not None:
-        doc.update(
-            parser=parsed.parser,
-            institution=parsed.institution,
-            kind=parsed.kind,
-            direction=parsed.direction,
-            amountMinor=parsed.amount_minor,
-            currency=parsed.currency,
-            merchant=parsed.merchant,
-            instrumentType=parsed.instrument_type,
-            instrumentLast4=parsed.instrument_last4,
-            counterpartyAccount=parsed.counterparty_account,
-            occurredAt=parsed.occurred_at.astimezone(UTC),
-        )
-    try:
-        await db.transactions.insert_one(doc)
-    except DuplicateKeyError:
-        # Two identical requests raced (two API processes): return the stored one.
-        existing = await db.transactions.find_one({"ownerSub": principal.sub, "bodyHash": body_hash})
-        response.status_code = status.HTTP_200_OK
-        return IngestOut(duplicate=True, transaction=_out(existing))
-    return IngestOut(duplicate=False, transaction=_out(doc))
+    return IngestOut(duplicate=outcome == "duplicate", transaction=_out(doc))
 
 
 @router.get("", response_model=list[TransactionOut])

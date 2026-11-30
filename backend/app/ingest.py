@@ -1,0 +1,91 @@
+"""Storing one bank notification: parse, refuse codes, dedupe, insert.
+
+Shared by POST /v1/transactions/ingest and the one-off importer
+(python -m app.import_messages), so both behave exactly the same.
+"""
+
+import hashlib
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Literal
+
+from pymongo.asynchronous.database import AsyncDatabase
+from pymongo.errors import DuplicateKeyError
+
+from .config import Settings
+from .parsers import looks_like_secret, normalize, parse
+
+# An SMS and an email for the same charge arrive minutes apart with different wording.
+DUPLICATE_WINDOW = timedelta(minutes=10)
+
+Outcome = Literal["created", "duplicate", "secret"]
+
+
+def body_hash(body: str) -> str:
+    return hashlib.sha256(normalize(body).lower().encode()).hexdigest()
+
+
+async def store_message(
+    db: AsyncDatabase,
+    owner_sub: str,
+    *,
+    source: str,
+    body: str,
+    sender: str | None,
+    received_at: datetime | None,
+    settings: Settings,
+) -> tuple[Outcome, dict | None]:
+    now = datetime.now(UTC)
+    parsed = parse(body, timezone=settings.default_timezone, currency=settings.default_currency)
+    if parsed is None and looks_like_secret(body):
+        return "secret", None
+
+    h = body_hash(body)
+    existing = await db.transactions.find_one({"ownerSub": owner_sub, "bodyHash": h})
+    if existing is None and parsed is not None:
+        # Same charge reported through another channel (SMS + email).
+        query: dict = {
+            "ownerSub": owner_sub,
+            "parsed": True,
+            "amountMinor": parsed.amount_minor,
+            "direction": parsed.direction,
+            "occurredAt": {"$gte": parsed.occurred_at - DUPLICATE_WINDOW, "$lte": parsed.occurred_at + DUPLICATE_WINDOW},
+        }
+        if parsed.instrument_last4:
+            query["instrumentLast4"] = parsed.instrument_last4
+        existing = await db.transactions.find_one(query)
+    if existing is not None:
+        return "duplicate", existing
+
+    doc: dict = {
+        "_id": str(uuid.uuid4()),
+        "ownerSub": owner_sub,
+        "source": source,
+        "sender": sender,
+        "body": body,
+        "bodyHash": h,
+        "receivedAt": received_at or now,
+        "parsed": parsed is not None,
+        "excluded": False,
+        "createdAt": now,
+    }
+    if parsed is not None:
+        doc.update(
+            parser=parsed.parser,
+            institution=parsed.institution,
+            kind=parsed.kind,
+            direction=parsed.direction,
+            amountMinor=parsed.amount_minor,
+            currency=parsed.currency,
+            merchant=parsed.merchant,
+            instrumentType=parsed.instrument_type,
+            instrumentLast4=parsed.instrument_last4,
+            counterpartyAccount=parsed.counterparty_account,
+            occurredAt=parsed.occurred_at.astimezone(UTC),
+        )
+    try:
+        await db.transactions.insert_one(doc)
+    except DuplicateKeyError:
+        # Two identical requests raced: return the stored one.
+        return "duplicate", await db.transactions.find_one({"ownerSub": owner_sub, "bodyHash": h})
+    return "created", doc
