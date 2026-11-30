@@ -41,6 +41,15 @@ struct RuleEditorView: View {
         _exclude = State(initialValue: transaction.excluded)
     }
 
+    /// A new rule from a bulk-edit filter.
+    init(conditions: [RuleCondition], categoryId: String?) {
+        rule = nil
+        _conditions = State(initialValue: conditions)
+        _categoryId = State(initialValue: categoryId)
+        _merchantAlias = State(initialValue: "")
+        _exclude = State(initialValue: false)
+    }
+
     /// A new, empty rule (from the Rules list).
     init() {
         rule = nil
@@ -177,32 +186,5 @@ struct RuleEditorView: View {
             }
             dismiss()
         }
-    }
-}
-
-private struct ConditionRow: View {
-    @Binding var condition: RuleCondition
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            HStack {
-                Picker("Field", selection: $condition.field) {
-                    ForEach(RuleCondition.Field.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
-                Picker("Match", selection: $condition.op) {
-                    ForEach(RuleCondition.Op.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
-                Spacer(minLength: 0)
-            }
-            TextField("Value", text: $condition.value)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(AppTypography.body.monospaced())
-        }
-        .padding(.vertical, AppSpacing.xs)
     }
 }

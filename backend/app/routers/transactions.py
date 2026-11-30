@@ -10,6 +10,8 @@ from pymongo import ReturnDocument
 from ..auth import CurrentPrincipal
 from ..config import Settings, get_settings
 from ..ingest import store_message
+from ..rules import conditions_match
+from .rules import Condition
 
 router = APIRouter(prefix="/v1/transactions", tags=["transactions"])
 
@@ -114,6 +116,68 @@ async def list_transactions(
         query["$or"] = [{"occurredAt": rng}, {"occurredAt": None, "receivedAt": rng}]
     cursor = request.app.state.db.transactions.find(query).sort([("occurredAt", -1), ("receivedAt", -1)]).limit(limit)
     return [_out(d) async for d in cursor]
+
+
+class SearchIn(BaseModel):
+    conditions: list[Condition] = Field(default_factory=list, max_length=8)
+    match: Literal["all", "any"] = "all"
+    uncategorizedOnly: bool = False
+    # Optional range on when it happened (or arrived, for messages without a date).
+    from_: datetime | None = Field(default=None, alias="from")
+    to: datetime | None = None
+    limit: int = Field(default=500, ge=1, le=2000)
+
+
+class SearchOut(BaseModel):
+    total: int  # all matches; `transactions` is capped at `limit`
+    transactions: list[TransactionOut]
+
+
+@router.post("/search", response_model=SearchOut)
+async def search(data: SearchIn, principal: CurrentPrincipal, request: Request) -> SearchOut:
+    """Filters with the same matching as rules (case/accent-insensitive), plus AND/OR."""
+    query: dict = {"ownerSub": principal.sub}
+    if data.uncategorizedOnly:
+        query["categoryId"] = None
+    if data.from_ or data.to:
+        rng = {k: v for k, v in (("$gte", data.from_), ("$lt", data.to)) if v is not None}
+        query["$or"] = [{"occurredAt": rng}, {"occurredAt": None, "receivedAt": rng}]
+    conds = [c.model_dump() for c in data.conditions]
+    cursor = request.app.state.db.transactions.find(query).sort([("occurredAt", -1), ("receivedAt", -1)])
+    found = [d async for d in cursor if conditions_match(conds, d, data.match)]
+    return SearchOut(total=len(found), transactions=[_out(d) for d in found[: data.limit]])
+
+
+class BulkIn(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=2000)
+    # Same meaning as in PATCH: an id sets a hand-picked category, null clears it.
+    categoryId: str | None = None
+    excluded: bool | None = None
+
+
+class BulkOut(BaseModel):
+    updated: int
+
+
+@router.post("/bulk", response_model=BulkOut)
+async def bulk_update(data: BulkIn, principal: CurrentPrincipal, request: Request) -> BulkOut:
+    db = request.app.state.db
+    fields = data.model_fields_set - {"ids"}
+    if not fields:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Nothing to change")
+    update: dict = {"$set": {"updatedAt": datetime.now(UTC)}}
+    if "categoryId" in fields:
+        if data.categoryId is None:
+            update["$unset"] = {"categoryId": "", "ruleId": "", "categorySource": ""}
+        else:
+            if await db.categories.count_documents({"_id": data.categoryId, "ownerSub": principal.sub}, limit=1) == 0:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unknown category")
+            update["$set"].update(categoryId=data.categoryId, categorySource="manual")
+            update["$unset"] = {"ruleId": ""}
+    if "excluded" in fields and data.excluded is not None:
+        update["$set"]["excluded"] = data.excluded
+    result = await db.transactions.update_many({"_id": {"$in": data.ids}, "ownerSub": principal.sub}, update)
+    return BulkOut(updated=result.modified_count)
 
 
 @router.patch("/{transaction_id}", response_model=TransactionOut)

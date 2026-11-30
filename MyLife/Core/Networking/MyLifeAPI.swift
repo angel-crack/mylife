@@ -83,10 +83,12 @@ struct CategoryDraft: Encodable {
 
 struct RuleCondition: Codable, Hashable, Identifiable {
     enum Field: String, Codable, CaseIterable {
-        case merchant, body, sender, institution, kind, direction, counterpartyAccount, instrumentLast4
+        case text, merchant, amount, body, sender, institution, kind, direction, counterpartyAccount, instrumentLast4
 
         var label: String {
             switch self {
+            case .text: "Any text"
+            case .amount: "Amount"
             case .merchant: "Merchant"
             case .body: "Message text"
             case .sender: "Sender"
@@ -100,14 +102,33 @@ struct RuleCondition: Codable, Hashable, Identifiable {
     }
 
     enum Op: String, Codable, CaseIterable {
-        case equals, contains, startsWith
+        case equals, contains, notContains, startsWith, greaterThan, lessThan
 
         var label: String {
             switch self {
             case .equals: "is"
             case .contains: "contains"
+            case .notContains: "doesn't contain"
             case .startsWith: "starts with"
+            case .greaterThan: "more than"
+            case .lessThan: "less than"
             }
+        }
+    }
+
+    /// Operations that make sense for a field (the server rejects the rest).
+    static func ops(for field: Field) -> [Op] {
+        field == .amount ? [.equals, .greaterThan, .lessThan] : [.contains, .equals, .startsWith, .notContains]
+    }
+
+    /// Example values for fields with a fixed vocabulary.
+    var placeholder: String {
+        switch field {
+        case .amount: "50000"
+        case .kind: "purchase, payment, transfer_out, transfer_in, income"
+        case .direction: "out or in"
+        case .institution: "Bancolombia"
+        default: "Value"
         }
     }
 
@@ -141,6 +162,11 @@ struct RuleDraft: Encodable {
     var merchantAlias: String?
     var excluded: Bool?
     var applyToExisting: Bool
+}
+
+struct SearchResult: Codable {
+    let total: Int
+    let transactions: [RemoteTransaction]
 }
 
 struct RulePreview: Codable {
@@ -237,6 +263,26 @@ final class MyLifeAPI {
 
     func update(id: String, _ edit: TransactionEdit) async throws -> RemoteTransaction {
         try await send("PATCH", "v1/transactions/\(id)", body: try JSONSerialization.data(withJSONObject: edit.json))
+    }
+
+    func search(_ conditions: [RuleCondition], matchAll: Bool, uncategorizedOnly: Bool) async throws -> SearchResult {
+        struct Body: Encodable { let conditions: [RuleCondition]; let match: String; let uncategorizedOnly: Bool; let limit: Int }
+        let body = Body(conditions: conditions, match: matchAll ? "all" : "any", uncategorizedOnly: uncategorizedOnly, limit: 1000)
+        return try await send("POST", "v1/transactions/search", body: try Self.encoder.encode(body))
+    }
+
+    /// Same category (or exclusion) for many transactions at once. Returns how many changed.
+    func bulkUpdate(ids: [String], category: TransactionEdit.Category?, excluded: Bool?) async throws -> Int {
+        var body: [String: Any] = ["ids": ids]
+        switch category {
+        case .set(let id): body["categoryId"] = id
+        case .clear: body["categoryId"] = NSNull()
+        case nil: break
+        }
+        if let excluded { body["excluded"] = excluded }
+        struct Out: Decodable { let updated: Int }
+        let out: Out = try await send("POST", "v1/transactions/bulk", body: try JSONSerialization.data(withJSONObject: body))
+        return out.updated
     }
 
     // MARK: Categories

@@ -113,6 +113,28 @@ final class MoneyStore {
         await update(transaction, TransactionEdit(excluded: !transaction.excluded))
     }
 
+    func search(_ conditions: [RuleCondition], matchAll: Bool, uncategorizedOnly: Bool) async -> SearchResult? {
+        do {
+            let result = try await api.search(conditions, matchAll: matchAll, uncategorizedOnly: uncategorizedOnly)
+            errorMessage = nil
+            return result
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// Applies one change to many transactions, then reloads the list. Returns how many changed.
+    func bulkUpdate(ids: [String], category: TransactionEdit.Category?, excluded: Bool?) async -> Int? {
+        var updated: Int?
+        await run {
+            updated = try await api.bulkUpdate(ids: ids, category: category, excluded: excluded)
+            transactions = try await api.transactions(from: calendar.date(byAdding: .month, value: -3, to: monthStart))
+            if let eventRepository { _ = try? TransactionEventRecorder.record(transactions, in: eventRepository) }
+        }
+        return updated
+    }
+
     private func replace(_ updated: RemoteTransaction) {
         if let i = transactions.firstIndex(where: { $0.id == updated.id }) { transactions[i] = updated }
     }

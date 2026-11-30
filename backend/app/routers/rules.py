@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ..auth import CurrentPrincipal
 from ..rules import Field as RuleField
@@ -17,6 +17,15 @@ class Condition(BaseModel):
     field: RuleField
     op: Op = "equals"
     value: str = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def _op_fits_field(self) -> "Condition":
+        numeric = self.op in ("greaterThan", "lessThan")
+        if self.field == "amount" and self.op not in ("equals", "greaterThan", "lessThan"):
+            raise ValueError("amount supports equals, greaterThan and lessThan")
+        if numeric and self.field != "amount":
+            raise ValueError("greaterThan and lessThan only apply to amount")
+        return self
 
 
 class RuleIn(BaseModel):

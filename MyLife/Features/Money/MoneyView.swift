@@ -36,6 +36,7 @@ struct MoneyView: View {
                         Menu {
                             NavigationLink { CategoriesView() } label: { Label("Categories", systemImage: "square.grid.2x2") }
                             NavigationLink { RulesView() } label: { Label("Rules", systemImage: "wand.and.stars") }
+                            NavigationLink { BulkEditView() } label: { Label("Bulk Edit", systemImage: "checklist") }
                         } label: {
                             Image(systemName: "slider.horizontal.3")
                         }
@@ -68,8 +69,10 @@ struct MoneyView: View {
                             .foregroundStyle(AppColors.warning)
                     }
                     if store.uncategorizedCount > 0 {
-                        Label("\(store.uncategorizedCount) without a category. Tap one to sort it, then **Create Rule** so the next ones sort themselves.", systemImage: "tag")
-                            .foregroundStyle(AppColors.secondaryText)
+                        NavigationLink { BulkEditView() } label: {
+                            Label("\(store.uncategorizedCount) without a category. Sort them in bulk, or tap one and **Create Rule** so the next ones sort themselves.", systemImage: "tag")
+                                .foregroundStyle(AppColors.secondaryText)
+                        }
                     }
                 }
                 .font(AppTypography.subheadline)

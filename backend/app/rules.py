@@ -11,10 +11,14 @@ from typing import Literal
 from pymongo.asynchronous.database import AsyncDatabase
 
 from .parsers import normalize
+from .parsers.amounts import parse_amount_minor
 
-# Transaction fields a condition can look at.
-Field = Literal["merchant", "body", "sender", "institution", "kind", "direction", "counterpartyAccount", "instrumentLast4"]
-Op = Literal["equals", "contains", "startsWith"]
+# Transaction fields a condition can look at. "text" is merchant, alias or message body;
+# "amount" compares numerically (value like "50000" or "50.000").
+Field = Literal[
+    "text", "merchant", "body", "sender", "institution", "kind", "direction", "counterpartyAccount", "instrumentLast4", "amount"
+]
+Op = Literal["equals", "contains", "notContains", "startsWith", "greaterThan", "lessThan"]
 FIELDS: tuple[str, ...] = Field.__args__  # type: ignore[attr-defined]
 
 
@@ -22,24 +26,58 @@ def _norm(value: object) -> str:
     return normalize(str(value)).lower() if value is not None else ""
 
 
+def _amount_matches(op: str, value: str, tx: dict) -> bool:
+    try:
+        expected = parse_amount_minor(value)
+    except ValueError:
+        return False
+    actual = tx.get("amountMinor")
+    if actual is None:
+        return False
+    match op:
+        case "equals":
+            return actual == expected
+        case "greaterThan":
+            return actual > expected
+        case "lessThan":
+            return actual < expected
+    return False
+
+
 def condition_matches(cond: dict, tx: dict) -> bool:
-    actual = _norm(tx.get(cond["field"]))
+    field, op = cond["field"], cond["op"]
+    if field == "amount":
+        return _amount_matches(op, cond["value"], tx)
     expected = _norm(cond["value"])
     if not expected:
         return False
-    match cond["op"]:
+    if field == "text":
+        actuals = [_norm(tx.get(k)) for k in ("merchant", "merchantAlias", "body")]
+    else:
+        actuals = [_norm(tx.get(field))]
+    match op:
         case "equals":
-            return actual == expected
+            return any(a == expected for a in actuals)
         case "contains":
-            return expected in actual
+            return any(expected in a for a in actuals)
+        case "notContains":
+            return all(expected not in a for a in actuals)
         case "startsWith":
-            return actual.startswith(expected)
-    return False
+            return any(a.startswith(expected) for a in actuals)
+    return False  # greaterThan / lessThan only apply to amounts
+
+
+def conditions_match(conds: list[dict], tx: dict, mode: str = "all") -> bool:
+    """`mode` "all" (AND) or "any" (OR). No conditions matches everything."""
+    if not conds:
+        return True
+    check = all if mode == "all" else any
+    return check(condition_matches(c, tx) for c in conds)
 
 
 def rule_matches(rule: dict, tx: dict) -> bool:
     conds = rule.get("conditions") or []
-    return bool(conds) and all(condition_matches(c, tx) for c in conds)
+    return bool(conds) and conditions_match(conds, tx, "all")
 
 
 def rule_changes(rule: dict) -> dict:

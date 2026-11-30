@@ -121,3 +121,44 @@ def test_reparse_fills_in_old_unrecognized_messages(client):
 
 async def _mark_unparsed(db, tx_id):
     await db.transactions.update_one({"_id": tx_id}, {"$set": {"parsed": False}, "$unset": {"amountMinor": "", "categoryId": "", "ruleId": "", "categorySource": ""}})
+
+
+def search(client, conditions, **extra):
+    r = client.post("/v1/transactions/search", json={"conditions": conditions, **extra}, headers=ME)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_search_and_bulk_categorize(client):
+    food = category(client)
+    a = ingest(client, OCCIDENTE_PURCHASE).json()["transaction"]  # 96.000 JOTA Y P GROUMET
+    b = ingest(client, BANCOLOMBIA_PURCHASE).json()["transaction"]  # 5.049 STO 066 JARDIN DEL R
+    c = ingest(client, PAYROLL).json()["transaction"]
+
+    assert search(client, [{"field": "text", "op": "contains", "value": "groumet"}])["total"] == 1
+    assert search(client, [{"field": "institution", "op": "equals", "value": "bancolombia"}])["total"] == 2
+    # OR across fields, AND with an amount range.
+    found = search(client, [{"field": "merchant", "op": "contains", "value": "jardin"},
+                            {"field": "merchant", "op": "contains", "value": "jota"}], match="any")
+    assert {t["id"] for t in found["transactions"]} == {a["id"], b["id"]}
+    assert search(client, [{"field": "amount", "op": "greaterThan", "value": "50.000"},
+                           {"field": "direction", "op": "equals", "value": "out"}])["total"] == 1
+    assert search(client, [{"field": "text", "op": "notContains", "value": "bancolombia"}])["total"] == 1
+    assert search(client, [])["total"] == 3  # no filter: everything
+
+    r = client.post("/v1/transactions/bulk", json={"ids": [a["id"], b["id"]], "categoryId": food["id"]}, headers=ME)
+    assert r.json() == {"updated": 2}
+    assert search(client, [], uncategorizedOnly=True)["transactions"][0]["id"] == c["id"]
+    listed = {t["id"]: t for t in client.get("/v1/transactions", headers=ME).json()}
+    assert listed[a["id"]]["categorySource"] == "manual"
+
+    # Someone else's ids are not touched; clearing works.
+    assert client.post("/v1/transactions/bulk", json={"ids": [a["id"]], "categoryId": None}, headers=OTHER).json() == {"updated": 0}
+    assert client.post("/v1/transactions/bulk", json={"ids": [a["id"]], "categoryId": None}, headers=ME).json() == {"updated": 1}
+
+
+def test_bad_condition_combinations_are_rejected(client):
+    r = client.post("/v1/transactions/search", json={"conditions": [{"field": "merchant", "op": "greaterThan", "value": "5"}]}, headers=ME)
+    assert r.status_code == 422
+    r = client.post("/v1/transactions/search", json={"conditions": [{"field": "amount", "op": "contains", "value": "5"}]}, headers=ME)
+    assert r.status_code == 422
