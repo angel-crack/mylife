@@ -117,7 +117,7 @@ async def list_transactions(
     request: Request,
     from_: Annotated[datetime | None, Query(alias="from")] = None,
     to: datetime | None = None,
-    limit: Annotated[int, Query(ge=1, le=1000)] = 200,
+    limit: Annotated[int, Query(ge=1, le=5000)] = 200,
 ) -> list[TransactionOut]:
     query: dict = {"ownerSub": principal.sub, **duplicates.ACTIVE}
     if from_ or to:

@@ -45,6 +45,8 @@ final class MoneyStore {
     private(set) var lastRemoval: Removal?
     private(set) var isLoading = false
     var errorMessage: String?
+    /// Earliest date loaded from the server (nil = everything). Grows when a filter asks for older data.
+    private(set) var loadedFrom: Date?
 
     private let api: MyLifeAPI
     private let eventRepository: EventRepository?
@@ -54,39 +56,43 @@ final class MoneyStore {
         self.api = api
         self.eventRepository = eventRepository
         self.calendar = calendar
+        let monthStart = calendar.dateInterval(of: .month, for: Date())?.start ?? Date()
+        loadedFrom = calendar.date(byAdding: .month, value: -3, to: monthStart)
+    }
+
+    /// Makes sure transactions for `period` are loaded (fetches older ones if needed).
+    func ensureLoaded(_ period: MoneyPeriod) async {
+        let from = period.bounds(calendar: calendar).from
+        guard let current = loadedFrom else { return }  // everything is loaded
+        if let from, from >= current { return }
+        loadedFrom = from.map { calendar.date(byAdding: .day, value: -1, to: $0)! }
+        await load()
+    }
+
+    // MARK: Filtering
+
+    func filtered(_ filter: MoneyFilter) -> [RemoteTransaction] {
+        let items = transactions.filter { filter.matches($0, calendar: calendar) }
+        return items.sorted { filter.newestFirst ? $0.date > $1.date : $0.date < $1.date }
+    }
+
+    /// Movements grouped by local day, in the filter's order.
+    func days(_ items: [RemoteTransaction], newestFirst: Bool) -> [(day: Date, items: [RemoteTransaction])] {
+        Dictionary(grouping: items, by: { calendar.startOfDay(for: $0.date) })
+            .map { ($0.key, $0.value.sorted { newestFirst ? $0.date > $1.date : $0.date < $1.date }) }
+            .sorted { newestFirst ? $0.day > $1.day : $0.day < $1.day }
+    }
+
+    /// Banks present in the loaded transactions (for the filter), "Cash" included.
+    var institutions: [String] {
+        Set(transactions.map { $0.institution ?? "Other" }).sorted()
     }
 
     // MARK: Derived
 
-    var monthStart: Date {
-        calendar.dateInterval(of: .month, for: Date())?.start ?? Date()
-    }
-
-    private var thisMonth: [RemoteTransaction] {
-        transactions.filter { $0.counts && $0.date >= monthStart }
-    }
-
-    var monthSpentText: String { Self.total(thisMonth.filter(\.isOutgoing)) }
-    var monthIncomeText: String { Self.total(thisMonth.filter { !$0.isOutgoing }) }
-
     /// Recognized messages still missing something: no amount, or not recognized at all.
     var needsReviewCount: Int { transactions.filter { $0.isMissingAmount || !$0.parsed }.count }
     var uncategorizedCount: Int { transactions.filter { $0.categoryId == nil && !$0.isMissingAmount }.count }
-
-    /// This month's spending per category, biggest first (uncategorized under nil).
-    var monthSpendingByCategory: [(category: RemoteCategory?, total: Decimal, count: Int)] {
-        let groups = Dictionary(grouping: thisMonth.filter(\.isOutgoing), by: \.categoryId)
-        return groups.map { id, items in
-            (id.flatMap { category(id: $0) }, items.reduce(Decimal(0)) { $0 + ($1.amount ?? 0) }, items.count)
-        }
-        .sorted { $0.total > $1.total }
-    }
-
-    var days: [(day: Date, items: [RemoteTransaction])] {
-        Dictionary(grouping: transactions, by: { calendar.startOfDay(for: $0.date) })
-            .map { ($0.key, $0.value.sorted { $0.date > $1.date }) }
-            .sorted { $0.day > $1.day }
-    }
 
     func category(id: String?) -> RemoteCategory? {
         guard let id else { return nil }
@@ -114,9 +120,7 @@ final class MoneyStore {
         isLoading = true
         defer { isLoading = false }
         do {
-            // Last three months is plenty for the list; older ones stay on the server.
-            let from = calendar.date(byAdding: .month, value: -3, to: monthStart)
-            async let txs = api.transactions(from: from)
+            async let txs = api.transactions(from: loadedFrom, limit: 5000)
             async let cats = api.categories()
             async let rls = api.rules()
             async let dups = api.duplicates()
@@ -159,7 +163,7 @@ final class MoneyStore {
         var updated: Int?
         await run {
             updated = try await api.bulkUpdate(ids: ids, category: category, excluded: excluded)
-            transactions = try await api.transactions(from: calendar.date(byAdding: .month, value: -3, to: monthStart))
+            transactions = try await api.transactions(from: loadedFrom, limit: 5000)
             if let eventRepository { _ = try? TransactionEventRecorder.record(transactions, in: eventRepository) }
         }
         return updated
@@ -271,7 +275,7 @@ final class MoneyStore {
         await run {
             try await api.deleteCategory(id: category.id)
             // The server also removed its rules and uncategorized its transactions.
-            (transactions, categories, rules) = (try await api.transactions(from: calendar.date(byAdding: .month, value: -3, to: monthStart)),
+            (transactions, categories, rules) = (try await api.transactions(from: loadedFrom, limit: 5000),
                                                  try await api.categories(), try await api.rules())
         }
     }
@@ -289,7 +293,7 @@ final class MoneyStore {
             let rule = if let id { try await api.updateRule(id: id, draft) } else { try await api.createRule(draft) }
             rules = try await api.rules()
             if draft.applyToExisting {
-                transactions = try await api.transactions(from: calendar.date(byAdding: .month, value: -3, to: monthStart))
+                transactions = try await api.transactions(from: loadedFrom, limit: 5000)
             }
             saved = rule
         }

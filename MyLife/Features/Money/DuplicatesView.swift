@@ -50,6 +50,8 @@ struct DuplicatesView: View {
             }
         }
         .refreshable { await store.load() }
+        .navigationTitle("Duplicates")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var scanButton: some View {
