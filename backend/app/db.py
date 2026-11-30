@@ -30,3 +30,5 @@ async def ensure_indexes(db: AsyncDatabase) -> None:
     # The same message sent twice (Shortcut retried, automation fired twice) is stored once.
     await db.transactions.create_index([("ownerSub", ASCENDING), ("bodyHash", ASCENDING)], unique=True, name="owner_body_unique")
     await db.transactions.create_index([("ownerSub", ASCENDING), ("occurredAt", DESCENDING)], name="owner_occurred")
+    await db.categories.create_index([("ownerSub", ASCENDING), ("nameKey", ASCENDING)], unique=True, name="owner_name_unique")
+    await db.rules.create_index([("ownerSub", ASCENDING), ("priority", ASCENDING)], name="owner_priority")

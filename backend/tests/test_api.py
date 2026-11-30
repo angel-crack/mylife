@@ -114,8 +114,8 @@ def test_people_only_see_their_own(client):
 
 def test_patch_and_delete(client):
     t = ingest(client, BANCOLOMBIA_TRANSFER).json()["transaction"]
-    r = client.patch(f"/v1/transactions/{t['id']}", json={"excluded": True, "category": "Savings"}, headers=ME)
-    assert r.json()["excluded"] is True and r.json()["category"] == "Savings"
+    r = client.patch(f"/v1/transactions/{t['id']}", json={"excluded": True, "note": "Savings"}, headers=ME)
+    assert r.json()["excluded"] is True and r.json()["note"] == "Savings"
     assert client.delete(f"/v1/transactions/{t['id']}", headers=ME).status_code == 204
     assert client.get("/v1/transactions", headers=ME).json() == []
 

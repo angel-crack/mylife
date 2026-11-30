@@ -7,10 +7,10 @@ import SwiftUI
 
 struct MoneyView: View {
     @Environment(AuthService.self) private var auth
-    @State private var viewModel: MoneyViewModel
+    @State private var store: MoneyStore
 
     init(eventRepository: EventRepository?) {
-        _viewModel = State(initialValue: MoneyViewModel(eventRepository: eventRepository))
+        _store = State(initialValue: MoneyStore(eventRepository: eventRepository))
     }
 
     var body: some View {
@@ -30,9 +30,23 @@ struct MoneyView: View {
             }
             .navigationTitle("Money")
             .background(AppColors.groupedBackground)
+            .toolbar {
+                if auth.state == .signedIn {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            NavigationLink { CategoriesView() } label: { Label("Categories", systemImage: "square.grid.2x2") }
+                            NavigationLink { RulesView() } label: { Label("Rules", systemImage: "wand.and.stars") }
+                        } label: {
+                            Image(systemName: "slider.horizontal.3")
+                        }
+                        .accessibilityLabel("Categories and Rules")
+                    }
+                }
+            }
         }
+        .environment(store)
         .task(id: auth.state) {
-            if auth.state == .signedIn { await viewModel.load() }
+            if auth.state == .signedIn { await store.load() }
         }
     }
 
@@ -40,16 +54,47 @@ struct MoneyView: View {
         List {
             Section {
                 HStack(spacing: AppSpacing.sm) {
-                    MetricCard(title: "Spent this month", value: viewModel.monthSpentText, symbolName: "creditcard.fill", tint: .orange)
-                    if viewModel.needsReviewCount > 0 {
-                        MetricCard(title: "Needs review", value: "\(viewModel.needsReviewCount)", symbolName: "exclamationmark.bubble.fill", tint: AppColors.warning)
-                    }
+                    MetricCard(title: "Spent this month", value: store.monthSpentText, symbolName: "creditcard.fill", tint: .orange)
+                    MetricCard(title: "Received", value: store.monthIncomeText, symbolName: "arrow.down.circle.fill", tint: .green)
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
 
-            if let error = viewModel.errorMessage {
+            if store.needsReviewCount > 0 || store.uncategorizedCount > 0 {
+                Section {
+                    if store.needsReviewCount > 0 {
+                        Label("\(store.needsReviewCount) need an amount or review", systemImage: "exclamationmark.bubble.fill")
+                            .foregroundStyle(AppColors.warning)
+                    }
+                    if store.uncategorizedCount > 0 {
+                        Label("\(store.uncategorizedCount) without a category. Tap one to sort it, then **Create Rule** so the next ones sort themselves.", systemImage: "tag")
+                            .foregroundStyle(AppColors.secondaryText)
+                    }
+                }
+                .font(AppTypography.subheadline)
+            }
+
+            if !store.categories.isEmpty, !store.monthSpendingByCategory.isEmpty {
+                Section("This month by category") {
+                    ForEach(store.monthSpendingByCategory.prefix(6), id: \.category?.id) { item in
+                        HStack(spacing: AppSpacing.md) {
+                            if let category = item.category {
+                                CategoryBadge(category, size: 26)
+                            } else {
+                                CategoryBadge(icon: "circle.dashed", tint: .gray, size: 26)
+                            }
+                            Text(item.category?.name ?? "Uncategorized")
+                            Text("\(item.count)").font(AppTypography.caption).foregroundStyle(AppColors.secondaryText)
+                            Spacer()
+                            Text(MoneyStore.format(item.total, currency: "COP")).monospacedDigit()
+                        }
+                        .font(AppTypography.subheadline)
+                    }
+                }
+            }
+
+            if let error = store.errorMessage {
                 Section {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(AppColors.negative)
@@ -57,7 +102,7 @@ struct MoneyView: View {
                 }
             }
 
-            if viewModel.transactions.isEmpty && !viewModel.isLoading && viewModel.errorMessage == nil {
+            if store.transactions.isEmpty && !store.isLoading && store.errorMessage == nil {
                 Section {
                     Text("No transactions yet. Set up a Shortcuts automation that runs **Report Transaction** when your bank sends a message.")
                         .font(AppTypography.subheadline)
@@ -65,54 +110,56 @@ struct MoneyView: View {
                 }
             }
 
-            ForEach(viewModel.days, id: \.day) { group in
+            ForEach(store.days, id: \.day) { group in
                 Section(group.day.formatted(.dateTime.weekday(.wide).day().month())) {
                     ForEach(group.items) { t in
-                        TransactionRow(transaction: t)
-                            .swipeActions {
-                                if t.parsed {
-                                    Button(t.excluded ? "Include" : "Exclude") {
-                                        Task { await viewModel.toggleExcluded(t) }
-                                    }
-                                    .tint(t.excluded ? .green : .gray)
+                        NavigationLink {
+                            TransactionDetailView(transactionId: t.id)
+                        } label: {
+                            TransactionRow(transaction: t, category: store.category(id: t.categoryId))
+                        }
+                        .swipeActions {
+                            if !t.isMissingAmount {
+                                Button(t.excluded ? "Include" : "Exclude") {
+                                    Task { await store.toggleExcluded(t) }
                                 }
+                                .tint(t.excluded ? .green : .gray)
                             }
+                        }
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
-        .refreshable { await viewModel.load() }
+        .refreshable { await store.load() }
         .overlay {
-            if viewModel.isLoading && viewModel.transactions.isEmpty { ProgressView() }
+            if store.isLoading && store.transactions.isEmpty { ProgressView() }
         }
     }
 }
 
 private struct TransactionRow: View {
     let transaction: RemoteTransaction
+    let category: RemoteCategory?
 
     var body: some View {
-        HStack(alignment: .top, spacing: AppSpacing.md) {
-            Image(systemName: symbol)
-                .font(.title3)
-                .foregroundStyle(transaction.parsed ? AppColors.accent : AppColors.warning)
-                .frame(width: 28)
+        HStack(alignment: .center, spacing: AppSpacing.md) {
+            if let category {
+                CategoryBadge(category)
+            } else if transaction.isMissingAmount || !transaction.parsed {
+                CategoryBadge(icon: "exclamationmark", tint: AppColors.warning)
+            } else {
+                CategoryBadge(icon: symbol, tint: .gray)
+            }
 
-            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(transaction.title)
                     .font(AppTypography.headline)
                     .lineLimit(1)
-                if transaction.parsed {
-                    Text(detail)
-                        .font(AppTypography.caption)
-                        .foregroundStyle(AppColors.secondaryText)
-                } else {
-                    Text(transaction.body)
-                        .font(AppTypography.caption)
-                        .foregroundStyle(AppColors.secondaryText)
-                        .lineLimit(3)
-                }
+                Text(detail)
+                    .font(AppTypography.caption)
+                    .foregroundStyle(AppColors.secondaryText)
+                    .lineLimit(transaction.parsed ? 1 : 2)
             }
 
             Spacer(minLength: AppSpacing.sm)
@@ -122,22 +169,28 @@ private struct TransactionRow: View {
                     .font(AppTypography.body.monospacedDigit())
                     .foregroundStyle(transaction.isOutgoing ? AppColors.primaryText : AppColors.positive)
                     .strikethrough(transaction.excluded)
+            } else {
+                Text("Add amount")
+                    .font(AppTypography.caption.weight(.semibold))
+                    .foregroundStyle(AppColors.warning)
             }
         }
         .opacity(transaction.excluded ? 0.5 : 1)
     }
 
     private var symbol: String {
-        guard transaction.parsed else { return "exclamationmark.bubble.fill" }
         switch transaction.kind {
-        case "transfer_out", "transfer_in": return "arrow.left.arrow.right"
-        case "payment": return "doc.text.fill"
-        default: return transaction.instrumentType == "credit_card" ? "creditcard.fill" : "cart.fill"
+        case "transfer_out", "transfer_in": "arrow.left.arrow.right"
+        case "payment": "doc.text.fill"
+        case "income": "banknote.fill"
+        default: transaction.instrumentType == "credit_card" ? "creditcard.fill" : "cart.fill"
         }
     }
 
     private var detail: String {
+        guard transaction.parsed else { return transaction.body }
         var parts: [String] = []
+        if let category { parts.append(category.name) }
         if let institution = transaction.institution { parts.append(institution) }
         if let last4 = transaction.instrumentLast4 { parts.append("•••\(last4.suffix(4))") }
         parts.append(transaction.date.formatted(date: .omitted, time: .shortened))

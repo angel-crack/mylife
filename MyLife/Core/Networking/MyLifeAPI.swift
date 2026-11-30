@@ -28,12 +28,18 @@ struct RemoteTransaction: Codable, Identifiable, Hashable {
     let instrumentLast4: String?
     let counterpartyAccount: String?
     let occurredAt: Date?
-    let category: String?
+    let needsAmount: Bool?
+    let categoryId: String?
+    let ruleId: String?
+    let categorySource: String?
     let note: String?
     let excluded: Bool
     let createdAt: Date
 
     var amount: Decimal? { amountMinor.map { Decimal($0) / 100 } }
+    /// No amount yet: an unrecognized message, or one where the bank doesn't say (international transfer).
+    var isMissingAmount: Bool { amountMinor == nil }
+    var counts: Bool { amountMinor != nil && !excluded }
     var date: Date { occurredAt ?? receivedAt }
     var isOutgoing: Bool { direction != "in" }
 
@@ -42,7 +48,8 @@ struct RemoteTransaction: Codable, Identifiable, Hashable {
         if let merchant { return merchant }
         switch kind {
         case "transfer_out": return counterpartyAccount.map { "Transfer to *\($0.suffix(4))" } ?? "Transfer"
-        case "transfer_in": return "Transfer received"
+        case "transfer_in": return parser == "bancolombia.international_in" ? "International transfer" : "Transfer received"
+        case "income": return "Payment received"
         default: return parsed ? "Transaction" : "Needs review"
         }
     }
@@ -54,8 +61,117 @@ struct RemoteTransaction: Codable, Identifiable, Hashable {
     }
 
     var summary: String {
-        guard let amountText else { return "Saved for review: no amount recognized." }
+        guard let amountText else { return "\(title): open MyLife to add the amount." }
         return "\(amountText) · \(title)"
+    }
+}
+
+struct RemoteCategory: Codable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let icon: String
+    let color: String
+    let kind: String  // "expense" or "income"
+}
+
+struct CategoryDraft: Encodable {
+    var name: String
+    var icon: String
+    var color: String
+    var kind: String
+}
+
+struct RuleCondition: Codable, Hashable, Identifiable {
+    enum Field: String, Codable, CaseIterable {
+        case merchant, body, sender, institution, kind, direction, counterpartyAccount, instrumentLast4
+
+        var label: String {
+            switch self {
+            case .merchant: "Merchant"
+            case .body: "Message text"
+            case .sender: "Sender"
+            case .institution: "Bank"
+            case .kind: "Type"
+            case .direction: "Direction"
+            case .counterpartyAccount: "Account / key"
+            case .instrumentLast4: "Card / account ending"
+            }
+        }
+    }
+
+    enum Op: String, Codable, CaseIterable {
+        case equals, contains, startsWith
+
+        var label: String {
+            switch self {
+            case .equals: "is"
+            case .contains: "contains"
+            case .startsWith: "starts with"
+            }
+        }
+    }
+
+    var id = UUID()
+    var field: Field
+    var op: Op
+    var value: String
+
+    enum CodingKeys: String, CodingKey { case field, op, value }
+}
+
+struct RemoteRule: Codable, Identifiable, Hashable {
+    let id: String
+    let name: String?
+    let categoryId: String
+    let conditions: [RuleCondition]
+    let merchantAlias: String?
+    let excluded: Bool?
+    let priority: Int
+    let applied: Int?
+
+    var summary: String {
+        conditions.map { "\($0.field.label) \($0.op.label) “\($0.value)”" }.joined(separator: " and ")
+    }
+}
+
+struct RuleDraft: Encodable {
+    var name: String?
+    var categoryId: String
+    var conditions: [RuleCondition]
+    var merchantAlias: String?
+    var excluded: Bool?
+    var applyToExisting: Bool
+}
+
+struct RulePreview: Codable {
+    let matching: Int
+    let changeable: Int
+}
+
+/// Fields a transaction edit can change. Only the ones set are sent.
+struct TransactionEdit {
+    enum Category { case set(String), clear }
+
+    var category: Category?
+    var merchantAlias: String??
+    var note: String??
+    var excluded: Bool?
+    var amountMinor: Int?
+    var direction: String?
+
+    var json: [String: Any] {
+        var out: [String: Any] = [:]
+        switch category {
+        case .set(let id): out["categoryId"] = id
+        case .clear: out["categoryId"] = NSNull()
+        case nil: break
+        }
+        if let merchantAlias { out["merchantAlias"] = merchantAlias ?? NSNull() }
+        if let note { out["note"] = note ?? NSNull() }
+        if let excluded { out["excluded"] = excluded }
+        if let amountMinor { out["amountMinor"] = amountMinor }
+        if let direction { out["direction"] = direction }
+        return out
     }
 }
 
@@ -116,12 +232,71 @@ final class MyLifeAPI {
     }
 
     func setExcluded(_ excluded: Bool, id: String) async throws -> RemoteTransaction {
-        try await send("PATCH", "v1/transactions/\(id)", body: try JSONSerialization.data(withJSONObject: ["excluded": excluded]))
+        try await update(id: id, TransactionEdit(excluded: excluded))
+    }
+
+    func update(id: String, _ edit: TransactionEdit) async throws -> RemoteTransaction {
+        try await send("PATCH", "v1/transactions/\(id)", body: try JSONSerialization.data(withJSONObject: edit.json))
+    }
+
+    // MARK: Categories
+
+    func categories() async throws -> [RemoteCategory] {
+        try await send("GET", "v1/categories")
+    }
+
+    func addSuggestedCategories() async throws -> [RemoteCategory] {
+        try await send("POST", "v1/categories/suggested")
+    }
+
+    func createCategory(_ draft: CategoryDraft) async throws -> RemoteCategory {
+        try await send("POST", "v1/categories", body: try Self.encoder.encode(draft))
+    }
+
+    func updateCategory(id: String, _ draft: CategoryDraft) async throws -> RemoteCategory {
+        try await send("PATCH", "v1/categories/\(id)", body: try Self.encoder.encode(draft))
+    }
+
+    func deleteCategory(id: String) async throws {
+        try await sendNoContent("DELETE", "v1/categories/\(id)")
+    }
+
+    // MARK: Rules
+
+    func rules() async throws -> [RemoteRule] {
+        try await send("GET", "v1/rules")
+    }
+
+    func previewRule(_ conditions: [RuleCondition]) async throws -> RulePreview {
+        struct Body: Encodable { let conditions: [RuleCondition] }
+        return try await send("POST", "v1/rules/preview", body: try Self.encoder.encode(Body(conditions: conditions)))
+    }
+
+    func createRule(_ draft: RuleDraft) async throws -> RemoteRule {
+        try await send("POST", "v1/rules", body: try Self.encoder.encode(draft))
+    }
+
+    func updateRule(id: String, _ draft: RuleDraft) async throws -> RemoteRule {
+        try await send("PATCH", "v1/rules/\(id)", body: try Self.encoder.encode(draft))
+    }
+
+    func deleteRule(id: String) async throws {
+        try await sendNoContent("DELETE", "v1/rules/\(id)")
     }
 
     // MARK: Plumbing
 
-    private func send<T: Decodable>(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, retried: Bool = false) async throws -> T {
+    private func send<T: Decodable>(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil) async throws -> T {
+        let data = try await perform(method, path, query: query, body: body)
+        return try Self.decoder.decode(T.self, from: data)
+    }
+
+    private func sendNoContent(_ method: String, _ path: String) async throws {
+        _ = try await perform(method, path)
+    }
+
+    /// Sends an authorized request and returns the body of a 2xx answer (retries once after a 401).
+    private func perform(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, retried: Bool = false) async throws -> Data {
         var url = AppConfig.apiBase.appending(path: path)
         if !query.isEmpty { url.append(queryItems: query) }
         var req = URLRequest(url: url)
@@ -136,13 +311,13 @@ final class MyLifeAPI {
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401, !retried {
             auth.invalidateAccessToken()
-            return try await send(method, path, query: query, body: body, retried: true)
+            return try await perform(method, path, query: query, body: body, retried: true)
         }
         guard (200..<300).contains(status) else {
             let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["detail"] as? String
             throw APIError.status(status, detail)
         }
-        return try Self.decoder.decode(T.self, from: data)
+        return data
     }
 
     private static let encoder: JSONEncoder = {

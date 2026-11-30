@@ -14,7 +14,7 @@ from typing import Callable, Literal
 
 from .amounts import local_datetime, parse_amount_minor
 
-Kind = Literal["purchase", "payment", "transfer_out", "transfer_in"]
+Kind = Literal["purchase", "payment", "transfer_out", "transfer_in", "income"]
 InstrumentType = Literal["debit_card", "credit_card", "account"]
 
 
@@ -23,17 +23,17 @@ class ParsedTransaction:
     parser: str  # e.g. "bancolombia.purchase"
     institution: str
     kind: Kind
-    amount_minor: int  # always positive; `direction` says which way money moved
+    amount_minor: int | None  # always positive; None when the bank doesn't say (entered by hand later)
     currency: str
     merchant: str | None
     instrument_type: InstrumentType
     instrument_last4: str | None
     counterparty_account: str | None
-    occurred_at: datetime
+    occurred_at: datetime | None  # None: use when the message arrived
 
     @property
     def direction(self) -> Literal["out", "in"]:
-        return "in" if self.kind == "transfer_in" else "out"
+        return "in" if self.kind in ("transfer_in", "income") else "out"
 
 
 def normalize(text: str) -> str:
@@ -55,7 +55,7 @@ class Pattern:
     regex: re.Pattern[str]
     instrument: Callable[[re.Match[str]], InstrumentType]
     # When the date/time isn't in `date` + `time` groups (see occidente.credencial_purchase).
-    when: Callable[[re.Match[str], str], datetime] | None = None
+    when: Callable[[re.Match[str], str], datetime | None] | None = None
     # Which named group holds the other side's account or key, if any.
     counterparty_group: str | None = "counterparty"
 
@@ -173,6 +173,29 @@ PATTERNS: list[Pattern] = [
         lambda m: "debit_card" if m.group("instr").lower().startswith("deb") else "credit_card",
         when=_compact_when,
     ),
+    # Bancolombia: Recibiste un pago por $9,999,999.99 de CAPGEMINI CAPGE a tu cuenta AHORROS, el 08:15 a las 28/11/2026.
+    # (Bancolombia really writes the time after "el" and the date after "a las".)
+    Pattern(
+        "bancolombia.payment_received",
+        "Bancolombia",
+        "income",
+        re.compile(
+            rf"Recibiste un pago (?:de \w+ )?por {AMOUNT} de (?P<merchant>.+?) a tu cuenta \w+,? el {TIME} a las {DATE}",
+            re.I,
+        ),
+        lambda m: "account",
+    ),
+    # Bancolombia informa que la transferencia internacional fue depositada en tu cuenta de manera exitosa.
+    # No amount and no date in the message: the amount is entered by hand in the app.
+    Pattern(
+        "bancolombia.international_in",
+        "Bancolombia",
+        "transfer_in",
+        re.compile(r"transferencia internacional fue depositada en tu cuenta", re.I),
+        lambda m: "account",
+        when=lambda m, tz: None,
+        counterparty_group=None,
+    ),
 ]
 
 
@@ -188,9 +211,9 @@ def parse(body: str, *, timezone: str, currency: str) -> ParsedTransaction | Non
             parser=p.name,
             institution=p.institution,
             kind=p.kind,
-            amount_minor=parse_amount_minor(m.group("amount")),
+            amount_minor=parse_amount_minor(groups["amount"]) if groups.get("amount") else None,
             currency=currency,
-            merchant=merchant.strip(" .,") if merchant else None,
+            merchant=(merchant.strip(" .,") or None) if merchant else None,
             instrument_type=p.instrument(m),
             instrument_last4=groups.get("last4"),
             counterparty_account=groups.get(p.counterparty_group) if p.counterparty_group else None,

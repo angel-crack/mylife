@@ -14,6 +14,7 @@ from pymongo.errors import DuplicateKeyError
 
 from .config import Settings
 from .parsers import ignore_reason, normalize, parse
+from .rules import categorize
 
 # An SMS and an email for the same charge arrive minutes apart with different wording.
 DUPLICATE_WINDOW = timedelta(minutes=10)
@@ -43,7 +44,7 @@ async def store_message(
 
     h = body_hash(body)
     existing = await db.transactions.find_one({"ownerSub": owner_sub, "bodyHash": h})
-    if existing is None and parsed is not None:
+    if existing is None and parsed is not None and parsed.amount_minor is not None and parsed.occurred_at is not None:
         # Same charge reported through another channel (SMS + email, or a bank that
         # notifies from two numbers). The same sender twice with different text is
         # two real charges (two coffees in ten minutes), so it never counts.
@@ -85,8 +86,11 @@ async def store_message(
             instrumentType=parsed.instrument_type,
             instrumentLast4=parsed.instrument_last4,
             counterpartyAccount=parsed.counterparty_account,
-            occurredAt=parsed.occurred_at.astimezone(UTC),
+            occurredAt=(parsed.occurred_at or received_at or now).astimezone(UTC),
         )
+        # A message without an amount (international transfer) needs one entered by hand.
+        doc["needsAmount"] = parsed.amount_minor is None
+    doc.update(await categorize(db, owner_sub, doc))
     try:
         await db.transactions.insert_one(doc)
     except DuplicateKeyError:

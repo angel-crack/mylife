@@ -22,11 +22,16 @@ class IngestIn(BaseModel):
 
 
 class TransactionPatch(BaseModel):
-    category: str | None = Field(default=None, max_length=60)
+    # A category picked by hand (null clears it). Rules never override a hand-picked one.
+    categoryId: str | None = None
     merchantAlias: str | None = Field(default=None, max_length=120)
     note: str | None = Field(default=None, max_length=1000)
     # Excluded from spending totals (e.g. a transfer between your own accounts).
     excluded: bool | None = None
+    # For messages without an amount (or a wrong one): entered by hand.
+    amountMinor: int | None = Field(default=None, gt=0)
+    direction: Literal["out", "in"] | None = None
+    occurredAt: datetime | None = None
 
 
 class TransactionOut(BaseModel):
@@ -48,7 +53,10 @@ class TransactionOut(BaseModel):
     instrumentLast4: str | None = None
     counterpartyAccount: str | None = None
     occurredAt: datetime | None = None
-    category: str | None = None
+    needsAmount: bool = False
+    categoryId: str | None = None
+    ruleId: str | None = None
+    categorySource: str | None = None  # "rule" or "manual"
     note: str | None = None
     excluded: bool = False
     createdAt: datetime
@@ -110,13 +118,30 @@ async def list_transactions(
 
 @router.patch("/{transaction_id}", response_model=TransactionOut)
 async def update_transaction(transaction_id: str, patch: TransactionPatch, principal: CurrentPrincipal, request: Request) -> TransactionOut:
+    db = request.app.state.db
     changes = patch.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Nothing to change")
-    doc = await request.app.state.db.transactions.find_one_and_update(
-        {"_id": transaction_id, "ownerSub": principal.sub},
-        {"$set": {**changes, "updatedAt": datetime.now(UTC)}},
-        return_document=ReturnDocument.AFTER,
+    update: dict = {"$set": {"updatedAt": datetime.now(UTC)}}
+    if "categoryId" in changes:
+        category_id = changes.pop("categoryId")
+        if category_id is None:
+            update["$unset"] = {"categoryId": "", "ruleId": "", "categorySource": ""}
+        else:
+            if await db.categories.count_documents({"_id": category_id, "ownerSub": principal.sub}, limit=1) == 0:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unknown category")
+            update["$set"].update(categoryId=category_id, categorySource="manual")
+            update["$unset"] = {"ruleId": ""}
+    for key in ("amountMinor", "direction", "occurredAt"):
+        if changes.get(key) is None:
+            changes.pop(key, None)  # these can be set, not cleared
+    if "amountMinor" in changes:
+        update["$set"]["needsAmount"] = False
+    if "occurredAt" in changes:
+        changes["occurredAt"] = changes["occurredAt"].astimezone(UTC)
+    update["$set"].update(changes)
+    doc = await db.transactions.find_one_and_update(
+        {"_id": transaction_id, "ownerSub": principal.sub}, update, return_document=ReturnDocument.AFTER
     )
     if doc is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Transaction not found")
