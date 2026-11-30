@@ -13,12 +13,12 @@ from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import DuplicateKeyError
 
 from .config import Settings
-from .parsers import looks_like_secret, normalize, parse
+from .parsers import ignore_reason, normalize, parse
 
 # An SMS and an email for the same charge arrive minutes apart with different wording.
 DUPLICATE_WINDOW = timedelta(minutes=10)
 
-Outcome = Literal["created", "duplicate", "secret"]
+Outcome = Literal["created", "duplicate", "ignored"]
 
 
 def body_hash(body: str) -> str:
@@ -34,18 +34,22 @@ async def store_message(
     sender: str | None,
     received_at: datetime | None,
     settings: Settings,
-) -> tuple[Outcome, dict | None]:
+) -> tuple[Outcome, dict | None, str | None]:
+    """Returns (outcome, stored document, reason it was ignored)."""
     now = datetime.now(UTC)
     parsed = parse(body, timezone=settings.default_timezone, currency=settings.default_currency)
-    if parsed is None and looks_like_secret(body):
-        return "secret", None
+    if parsed is None and (reason := ignore_reason(body)):
+        return "ignored", None, reason
 
     h = body_hash(body)
     existing = await db.transactions.find_one({"ownerSub": owner_sub, "bodyHash": h})
     if existing is None and parsed is not None:
-        # Same charge reported through another channel (SMS + email).
+        # Same charge reported through another channel (SMS + email, or a bank that
+        # notifies from two numbers). The same sender twice with different text is
+        # two real charges (two coffees in ten minutes), so it never counts.
         query: dict = {
             "ownerSub": owner_sub,
+            "$or": [{"sender": {"$ne": sender}}, {"source": {"$ne": source}}],
             "parsed": True,
             "amountMinor": parsed.amount_minor,
             "direction": parsed.direction,
@@ -55,7 +59,7 @@ async def store_message(
             query["instrumentLast4"] = parsed.instrument_last4
         existing = await db.transactions.find_one(query)
     if existing is not None:
-        return "duplicate", existing
+        return "duplicate", existing, None
 
     doc: dict = {
         "_id": str(uuid.uuid4()),
@@ -87,5 +91,5 @@ async def store_message(
         await db.transactions.insert_one(doc)
     except DuplicateKeyError:
         # Two identical requests raced: return the stored one.
-        return "duplicate", await db.transactions.find_one({"ownerSub": owner_sub, "bodyHash": h})
-    return "created", doc
+        return "duplicate", await db.transactions.find_one({"ownerSub": owner_sub, "bodyHash": h}), None
+    return "created", doc, None

@@ -61,7 +61,15 @@ struct RemoteTransaction: Codable, Identifiable, Hashable {
 
 struct IngestResult: Codable {
     let duplicate: Bool
-    let transaction: RemoteTransaction
+    /// Set when the message wasn't stored ("verification code", "not a transaction").
+    let ignored: String?
+    let transaction: RemoteTransaction?
+
+    var summary: String {
+        if let ignored { return "Ignored: \(ignored)." }
+        guard let transaction else { return "Nothing recorded." }
+        return duplicate ? "Already recorded: \(transaction.summary)" : transaction.summary
+    }
 }
 
 enum TransactionSource: String, Codable {

@@ -49,8 +49,10 @@ struct ReportTransactionIntent: AppIntent {
         guard !text.isEmpty else { throw ReportError.empty }
         let source: TransactionSource = channel == .email ? .email : .sms
         let result = try await MyLifeAPI.shared.ingest(body: text, source: source, sender: sender)
-        _ = try? TransactionEventRecorder.record([result.transaction], in: eventRepository)
-        let summary = result.duplicate ? "Already recorded: \(result.transaction.summary)" : result.transaction.summary
+        if let transaction = result.transaction {
+            _ = try? TransactionEventRecorder.record([transaction], in: eventRepository)
+        }
+        let summary = result.summary
         return .result(value: summary, dialog: IntentDialog(stringLiteral: summary))
     }
 

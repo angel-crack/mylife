@@ -44,7 +44,7 @@ async def main() -> None:
     try:
         for m in messages:
             received = datetime.fromisoformat(m["receivedAt"].replace("Z", "+00:00")) if m.get("receivedAt") else None
-            outcome, doc = await store_message(
+            outcome, doc, reason = await store_message(
                 db,
                 args.owner_sub,
                 source=m.get("source", "sms"),
@@ -53,7 +53,7 @@ async def main() -> None:
                 received_at=received,
                 settings=settings,
             )
-            counts[outcome] += 1
+            counts[f"ignored ({reason})" if outcome == "ignored" else outcome] += 1
             if outcome == "created" and doc is not None:
                 parsers[doc.get("parser") or "unparsed (needs review)"] += 1
     finally:

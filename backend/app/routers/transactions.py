@@ -56,7 +56,9 @@ class TransactionOut(BaseModel):
 
 class IngestOut(BaseModel):
     duplicate: bool
-    transaction: TransactionOut
+    # Set when the message was not stored: "verification code" or "not a transaction".
+    ignored: str | None = None
+    transaction: TransactionOut | None
 
 
 def _out(doc: dict) -> TransactionOut:
@@ -71,7 +73,7 @@ async def ingest(
     response: Response,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> IngestOut:
-    outcome, doc = await store_message(
+    outcome, doc, reason = await store_message(
         request.app.state.db,
         principal.sub,
         source=payload.source,
@@ -80,8 +82,10 @@ async def ingest(
         received_at=payload.receivedAt,
         settings=settings,
     )
-    if outcome == "secret":
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Looks like a verification code; not stored")
+    if outcome == "ignored":
+        # 200, not an error: the Shortcut also fires on codes and login notices from the same sender.
+        response.status_code = status.HTTP_200_OK
+        return IngestOut(duplicate=False, ignored=reason, transaction=None)
     if outcome == "duplicate":
         response.status_code = status.HTTP_200_OK
     return IngestOut(duplicate=outcome == "duplicate", transaction=_out(doc))

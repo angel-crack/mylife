@@ -76,15 +76,32 @@ def test_same_charge_by_email_is_a_duplicate(client):
     assert len(client.get("/v1/transactions", headers=ME).json()) == 1
 
 
+def test_same_sender_same_amount_twice_is_two_charges(client):
+    a = "Ud realizo una compra en CAFE UNO por $9.000.T. Credencial *4960, 2026/11/29, 08:00."
+    b = "Ud realizo una compra en CAFE DOS por $9.000.T. Credencial *4960, 2026/11/29, 08:04."
+    assert ingest(client, a).json()["duplicate"] is False
+    assert ingest(client, b).json()["duplicate"] is False
+    assert len(client.get("/v1/transactions", headers=ME).json()) == 2
+
+
+def test_same_charge_from_another_number_is_a_duplicate(client):
+    ingest(client, OCCIDENTE_PURCHASE)  # sender 87400 in ingest()
+    other = "Banco de Occidente informa que realizaste Compra en JOTA Y P GROUMET por $96000 el 29/11/2026 a las 02:55 desde Tarjeta Credito terminada en #4960."
+    r = client.post("/v1/transactions/ingest", json={"source": "sms", "body": other, "sender": "85224"}, headers=ME)
+    assert r.json()["duplicate"] is True
+
+
 def test_unparsed_message_is_kept_for_review(client):
     r = ingest(client, "Bancolombia: Recibiste un pago de NOMINA por $3.000.000 en tu cuenta *3153")
     assert r.status_code == 201
     assert r.json()["transaction"]["parsed"] is False
 
 
-def test_verification_codes_are_rejected(client):
+def test_codes_and_notices_are_ignored_not_stored(client):
     r = ingest(client, "Bancolombia: Tu clave dinamica es 482193")
-    assert r.status_code == 422
+    assert r.status_code == 200 and r.json()["ignored"] == "verification code" and r.json()["transaction"] is None
+    r = ingest(client, "Has ingresado de manera exitosa a tu app de Banco de Occidente, si tienes inquietudes comunicate")
+    assert r.json()["ignored"] == "not a transaction"
     assert client.get("/v1/transactions", headers=ME).json() == []
 
 
