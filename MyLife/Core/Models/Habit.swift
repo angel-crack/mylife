@@ -173,3 +173,40 @@ struct Habit: Identifiable, Hashable {
     }
 }
 
+
+/// What a single tap on a habit does on the Dashboard.
+enum HabitTapBehavior {
+    /// Yes/no: done ↔ not done.
+    case toggle
+    /// Small whole-number goals (8 glasses): +1 per tap, up to the target.
+    case increment
+    /// Time or large amounts (30 min, 8,000 steps): one tap completes, another clears.
+    case complete
+}
+
+extension Habit {
+    var tapBehavior: HabitTapBehavior {
+        switch kind {
+        case .boolean:
+            return .toggle
+        case .metric(let target, let unit):
+            let timeUnits: Set<String> = ["s", "sec", "secs", "second", "seconds", "min", "mins", "minute", "minutes", "h", "hr", "hrs", "hour", "hours"]
+            if timeUnits.contains(unit.lowercased().trimmingCharacters(in: .whitespaces)) { return .complete }
+            return target <= 20 && target.rounded() == target ? .increment : .complete
+        }
+    }
+
+    var target: Double {
+        if case .metric(let target, _) = kind { return target }
+        return 1
+    }
+
+    var unit: String? {
+        if case .metric(_, let unit) = kind { return unit }
+        return nil
+    }
+
+    var isTimeBased: Bool {
+        tapBehavior == .complete && ["s", "sec", "secs", "second", "seconds", "min", "mins", "minute", "minutes", "h", "hr", "hrs", "hour", "hours"].contains(unit?.lowercased() ?? "")
+    }
+}

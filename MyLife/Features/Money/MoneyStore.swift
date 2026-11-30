@@ -126,7 +126,10 @@ final class MoneyStore {
             async let dups = api.duplicates()
             (transactions, categories, rules, duplicateGroups) = try await (txs, cats, rls, dups)
             errorMessage = nil
-            if let eventRepository { _ = try? TransactionEventRecorder.record(transactions, in: eventRepository) }
+            if let eventRepository {
+                _ = try? TransactionEventRecorder.record(transactions, in: eventRepository)
+                try? TransactionEventRecorder.prune(keeping: transactions, since: loadedFrom, in: eventRepository)
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -189,6 +192,7 @@ final class MoneyStore {
         await run {
             try await api.deleteTransaction(id: transaction.id)
             transactions.removeAll { $0.id == transaction.id }
+            if let eventRepository { try? TransactionEventRecorder.remove(transactionId: transaction.id, in: eventRepository) }
             try await refreshDuplicates()
             offerUndo(Removal(id: transaction.id, message: "Deleted “\(transaction.title)”"))
         }
@@ -200,6 +204,7 @@ final class MoneyStore {
         await run {
             let result = try await api.merge(id: draggedId, into: target.id)
             transactions.removeAll { $0.id == draggedId }
+            if let eventRepository { try? TransactionEventRecorder.remove(transactionId: draggedId, in: eventRepository) }
             replace(result.kept)
             try await refreshDuplicates()
             offerUndo(Removal(id: draggedId, message: "Merged “\(dragged.title)” into “\(target.title)”"))

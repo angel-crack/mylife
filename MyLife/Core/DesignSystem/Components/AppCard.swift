@@ -9,9 +9,13 @@
 import SwiftUI
 
 struct AppCard<Content: View>: View {
+    /// Stretch the card's surface to the height it's given (cards side by side in a
+    /// fixed-height row), content kept at the top. Off: the card hugs its content.
+    var fillsHeight = false
     @ViewBuilder let content: Content
 
-    init(@ViewBuilder content: () -> Content) {
+    init(fillsHeight: Bool = false, @ViewBuilder content: () -> Content) {
+        self.fillsHeight = fillsHeight
         self.content = content()
     }
 
@@ -20,7 +24,7 @@ struct AppCard<Content: View>: View {
             content
         }
         .padding(AppSpacing.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
         .background(AppColors.surfaceGrouped, in: RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
         .shadow(color: .black.opacity(0.04), radius: 3, y: 1)
     }

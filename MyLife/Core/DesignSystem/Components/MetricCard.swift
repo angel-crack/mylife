@@ -13,9 +13,10 @@ struct MetricCard: View {
     var subtitle: String? = nil
     var symbolName: String? = nil
     var tint: Color = AppColors.accent
+    var fillsHeight = false
 
     var body: some View {
-        AppCard {
+        AppCard(fillsHeight: fillsHeight) {
             if let symbolName {
                 Image(systemName: symbolName)
                     .font(.title2)

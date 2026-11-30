@@ -34,17 +34,6 @@ final class DashboardViewModel: HabitProgressStore {
         loadEvents()
     }
 
-    func toggleCompletion(for habit: Habit) {
-        guard let index = habits.firstIndex(where: { $0.id == habit.id }) else { return }
-        switch habits[index].kind {
-        case .boolean:
-            habits[index].todayValue = habits[index].todayValue >= 1 ? 0 : 1
-        case .metric:
-            habits[index].todayValue += 1
-        }
-        try? habitRepository.save(habits[index])
-    }
-
     func setValue(for habit: Habit, date: Date, value: Double) {
         guard let habitIndex = habits.firstIndex(where: { $0.id == habit.id }) else { return }
         guard let dayIndex = habits[habitIndex].history.firstIndex(where: { Calendar.current.isDate($0.date, inSameDayAs: date) }) else { return }
@@ -69,17 +58,9 @@ final class DashboardViewModel: HabitProgressStore {
         summary.stepCount.formatted()
     }
 
-    var totalSpendingText: String {
-        let total = summary.transactions.reduce(Decimal(0)) { $0 + $1.amount }
-        return total.formatted(.currency(code: "USD"))
-    }
-
+    /// Today's real activity (the sample events from first launch are left out, as in the Timeline).
     var todaysEvents: [Event] {
-        events.filter { Calendar.current.isDate($0.timestamp, inSameDayAs: Date()) }
-    }
-
-    var incompleteHabits: [Habit] {
-        habits.filter { !$0.isCompletedToday }
+        events.filter { !$0.isSample && Calendar.current.isDate($0.timestamp, inSameDayAs: Date()) }
     }
 
     var habitsProgressText: String {

@@ -79,6 +79,10 @@ struct Event: Identifiable, Codable, Hashable {
         self.payloadData = payloadData
     }
 
+    /// Example activity seeded on first launch. Some of it is stamped with a real
+    /// source (HealthKit, Core Location) but its id starts with "mock-".
+    var isSample: Bool { source == .mock || sourceEventId?.hasPrefix("mock-") == true }
+
     /// Attempts to decode the payload as a specific source-defined type.
     func payload<T: Decodable>(as type: T.Type) -> T? {
         guard let payloadData else { return nil }

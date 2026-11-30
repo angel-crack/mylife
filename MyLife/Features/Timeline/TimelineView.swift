@@ -9,6 +9,7 @@ import SwiftData
 struct TimelineView: View {
     @State private var viewModel: TimelineViewModel
     @State private var section: Section = .timeline
+    @State private var timelineFilter = TimelineFilter()
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @State private var mobility: MobilityStore?
@@ -34,13 +35,16 @@ struct TimelineView: View {
 
                 switch section {
                 case .timeline: timeline
-                case .drives: if let mobility { DrivesView().environment(mobility) }
-                case .places: if let mobility { PlacesView().environment(mobility) }
+                case .drives: if mobility != nil { DrivesView() }
+                case .places: if mobility != nil { PlacesView() }
                 }
             }
             .navigationTitle(section == .timeline ? "Timeline" : (section == .drives ? "Drives" : "Places"))
             .background(AppColors.groupedBackground)
         }
+        // On the stack itself: screens pushed from Drives/Places (drive and place
+        // detail) read the environment of the NavigationStack, not of the list.
+        .environment(mobility)
         .environment(tracker)
         .onAppear { if mobility == nil { mobility = MobilityStore(context: modelContext) } }
         .task { await tracker.refreshDrives() }
@@ -54,19 +58,9 @@ struct TimelineView: View {
     }
 
     private var timeline: some View {
-            Group {
-                if let errorMessage = viewModel.errorMessage {
-                    EmptyStateView(symbolName: "exclamationmark.triangle", title: "Activity unavailable", message: errorMessage)
-                } else if viewModel.events.isEmpty {
-                    EmptyStateView(symbolName: "clock", title: "No activity yet", message: "MyLife will automatically collect your activity as data sources become connected.")
-                } else {
-                    List(viewModel.events) { event in
-                        EventRow(event: event)
-                    }
-                    .listStyle(.plain)
-                }
-            }
-            .refreshable { viewModel.refresh() }
+        TimelineEventsView(events: viewModel.events, errorMessage: viewModel.errorMessage, filter: $timelineFilter) {
+            viewModel.refresh()
+        }
     }
 }
 

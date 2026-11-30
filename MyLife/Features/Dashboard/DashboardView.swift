@@ -8,8 +8,12 @@ import SwiftData
 
 struct DashboardView: View {
     @Environment(HealthStore.self) private var health
+    @Environment(TabSelectionStore.self) private var tabSelection
     @State private var viewModel: DashboardViewModel
-    private let metricCardHeight: CGFloat = 118
+    // Tall enough for icon, title, value and a subtitle line.
+    private let topRowHeight: CGFloat = 156
+    // Room for the 2×2 habit grid.
+    private let bottomRowHeight: CGFloat = 212
 
     init(repository: EventRepository, habitRepository: HabitRepository) {
         _viewModel = State(initialValue: DashboardViewModel(repository: repository, habitRepository: habitRepository))
@@ -23,17 +27,32 @@ struct DashboardView: View {
                         .font(AppTypography.largeTitle)
                         .padding(.horizontal, AppSpacing.lg)
 
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: AppSpacing.sm), GridItem(.flexible())], spacing: AppSpacing.sm) {
-                        MetricCard(title: "Sleep", value: sleepText, subtitle: sleepSubtitle, symbolName: "moon.zzz.fill", tint: .indigo)
-                            .frame(height: metricCardHeight)
-                        MetricCard(title: "Activity", value: stepsText, subtitle: caloriesSubtitle, symbolName: "figure.walk", tint: .green)
-                            .frame(height: metricCardHeight)
-                        MetricCard(title: "Spending", value: viewModel.totalSpendingText, symbolName: "dollarsign.circle.fill", tint: .orange)
-                            .frame(height: metricCardHeight)
-                        HabitsMiniCard(habits: viewModel.incompleteHabits, progress: viewModel.habitsProgress, progressText: viewModel.habitsProgressText, habitStore: viewModel) { habit in
-                            viewModel.toggleCompletion(for: habit)
+                    // Two rows × two columns: same height within a row, same width within a column.
+                    VStack(spacing: AppSpacing.md) {
+                        HStack(spacing: AppSpacing.md) {
+                            Group {
+                                if health.isConnected {
+                                    NavigationLink { SleepDetailView() } label: { sleepCard }
+                                } else {
+                                    Button { tabSelection.selection = .health } label: { sleepCard }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            Button { tabSelection.selection = .health } label: {
+                                MetricCard(title: "Activity", value: stepsText, subtitle: caloriesSubtitle, symbolName: "figure.walk", tint: .green, fillsHeight: true)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .frame(height: metricCardHeight)
+                        .frame(height: topRowHeight)
+
+                        HStack(spacing: AppSpacing.md) {
+                            Button { tabSelection.selection = .money } label: {
+                                MetricCard(title: "Spent today", value: spendingText, subtitle: spendingSubtitle, symbolName: "dollarsign.circle.fill", tint: .orange, fillsHeight: true)
+                            }
+                            .buttonStyle(.plain)
+                            HabitsMiniCard(habits: viewModel.habits, progress: viewModel.habitsProgress, progressText: viewModel.habitsProgressText, habitStore: viewModel)
+                        }
+                        .frame(height: bottomRowHeight)
                     }
                     .padding(.horizontal, AppSpacing.lg)
 
@@ -52,6 +71,7 @@ struct DashboardView: View {
                 .padding(.vertical)
             }
             .task { await health.loadIfConnected() }
+            .onAppear { viewModel.refresh() }
             .navigationTitle("Dashboard")
             .navigationBarTitleDisplayMode(.inline)
             .background(AppColors.groupedBackground)
@@ -69,6 +89,35 @@ struct DashboardView: View {
 }
 
 extension DashboardView {
+    private var sleepCard: some View {
+        MetricCard(title: "Sleep", value: sleepText, subtitle: sleepSubtitle, symbolName: "moon.zzz.fill", tint: .indigo, fillsHeight: true)
+    }
+
+    /// Expenses recorded from your bank messages and cash entries (not the sample data).
+    private func realExpenses(since start: Date) -> [ExpensePayload] {
+        viewModel.events
+            .filter { $0.type == .expenseDetected && !$0.isSample && $0.timestamp >= start }
+            .compactMap { $0.payload(as: ExpensePayload.self) }
+    }
+
+    private func total(_ items: [ExpensePayload]) -> String {
+        let byCurrency = Dictionary(grouping: items, by: \.currency).mapValues { $0.reduce(Decimal(0)) { $0 + Decimal($1.amountMinor) / 100 } }
+        guard !byCurrency.isEmpty else { return MoneyStore.format(0, currency: "COP") }
+        return byCurrency.sorted { $0.key < $1.key }.map { MoneyStore.format($0.value, currency: $0.key) }.joined(separator: " · ")
+    }
+
+    private var spendingText: String {
+        guard AuthService.shared.state == .signedIn else { return "—" }
+        return total(realExpenses(since: Calendar.current.startOfDay(for: Date())))
+    }
+
+    private var spendingSubtitle: String? {
+        guard AuthService.shared.state == .signedIn else { return "Sign in under Money" }
+        let monthStart = Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()
+        let today = realExpenses(since: Calendar.current.startOfDay(for: Date())).count
+        return "\(today) purchase\(today == 1 ? "" : "s") · month \(total(realExpenses(since: monthStart)))"
+    }
+
     /// Real numbers once Apple Health is connected; the sample data otherwise.
     private var sleepText: String {
         if health.isConnected { return health.lastNight?.asleep.sleepText ?? "—" }
