@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import AppIntents
 
 @main
 struct MyLifeApp: App {
@@ -24,6 +25,8 @@ struct MyLifeApp: App {
             self.modelContainer = container
             self.eventRepository = repository
             self.habitRepository = habitRepository
+            // App Intents (Report Transaction) run in this process and get these via @Dependency.
+            AppDependencyManager.shared.add(dependency: repository)
         } catch {
             fatalError("Unable to initialize local persistence: \(error)")
         }
@@ -36,5 +39,6 @@ struct MyLifeApp: App {
         .modelContainer(modelContainer)
         .environment(\.eventRepository, eventRepository)
         .environment(\.habitRepository, habitRepository)
+        .environment(AuthService.shared)
     }
 }

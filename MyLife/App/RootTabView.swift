@@ -24,7 +24,7 @@ struct RootTabView: View {
                 .tabItem { Label("Timeline", systemImage: "clock.fill") }
                 .tag(AppTab.timeline)
 
-            MoneyView()
+            MoneyView(eventRepository: eventRepository)
                 .tabItem { Label("Money", systemImage: "dollarsign.circle.fill") }
                 .tag(AppTab.money)
 
@@ -44,4 +44,5 @@ struct RootTabView: View {
 #Preview {
     let container = try! ModelContainer(for: PersistedEvent.self, PersistedHabit.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     RootTabView(eventRepository: EventRepository(modelContext: container.mainContext), habitRepository: HabitRepository(modelContext: container.mainContext))
+        .environment(AuthService.shared)
 }

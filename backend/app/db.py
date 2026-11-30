@@ -1,0 +1,32 @@
+"""MongoDB connection and indexes (PyMongo's native async client)."""
+
+import asyncio
+import logging
+
+from pymongo import ASCENDING, DESCENDING, AsyncMongoClient
+from pymongo.asynchronous.database import AsyncDatabase
+from pymongo.errors import PyMongoError
+
+log = logging.getLogger(__name__)
+
+
+async def connect(uri: str, db_name: str, attempts: int = 10) -> tuple[AsyncMongoClient, AsyncDatabase]:
+    """Connects and pings, retrying for a few seconds (containers may start in any order)."""
+    client: AsyncMongoClient = AsyncMongoClient(uri, serverSelectionTimeoutMS=3000, tz_aware=True)
+    for attempt in range(1, attempts + 1):
+        try:
+            await client[db_name].command("ping")
+            break
+        except PyMongoError as exc:
+            if attempt == attempts:
+                raise
+            log.warning("MongoDB not ready (%s), retrying %d/%d", exc.__class__.__name__, attempt, attempts)
+            await asyncio.sleep(1.5)
+    return client, client[db_name]
+
+
+async def ensure_indexes(db: AsyncDatabase) -> None:
+    """Idempotent: safe to run on every start (the API runs 2 processes)."""
+    # The same message sent twice (Shortcut retried, automation fired twice) is stored once.
+    await db.transactions.create_index([("ownerSub", ASCENDING), ("bodyHash", ASCENDING)], unique=True, name="owner_body_unique")
+    await db.transactions.create_index([("ownerSub", ASCENDING), ("occurredAt", DESCENDING)], name="owner_occurred")

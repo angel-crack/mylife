@@ -1,0 +1,27 @@
+# MyLife API on the Negentropix server (/home/deploy/mylife). A separate compose project,
+# so Negentropix deploys (which overwrite /opt/negentropix files) never touch it.
+# It joins the Negentropix network to reach `mongo`, and Caddy (the `web`
+# container there) reaches it as `mylife-api:8000`.
+#
+# Secrets live in /home/deploy/mylife/.env on the server (never in git).
+name: mylife
+
+services:
+  mylife-api:
+    image: ghcr.io/angel-crack/mylife-api:${IMAGE_TAG:-latest}
+    container_name: mylife-api
+    restart: unless-stopped
+    # One process is plenty for one person, and the server has ~1 GB free.
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    env_file: .env
+    environment:
+      ENVIRONMENT: production
+      AUTH_MODE: auth0
+      MONGO_DB: mylife
+    networks:
+      - negentropix
+
+networks:
+  negentropix:
+    name: negentropix_default
+    external: true
