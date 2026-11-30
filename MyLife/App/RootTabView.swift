@@ -45,4 +45,5 @@ struct RootTabView: View {
     let container = try! ModelContainer(for: PersistedEvent.self, PersistedHabit.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     RootTabView(eventRepository: EventRepository(modelContext: container.mainContext), habitRepository: HabitRepository(modelContext: container.mainContext))
         .environment(AuthService.shared)
+        .environment(HealthStore.shared)
 }

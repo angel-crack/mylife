@@ -32,6 +32,8 @@ struct RemoteTransaction: Codable, Identifiable, Hashable {
     let categoryId: String?
     let ruleId: String?
     let categorySource: String?
+    let dupGroup: String?
+    let dupStatus: String?
     let note: String?
     let excluded: Bool
     let createdAt: Date
@@ -40,6 +42,8 @@ struct RemoteTransaction: Codable, Identifiable, Hashable {
     /// No amount yet: an unrecognized message, or one where the bank doesn't say (international transfer).
     var isMissingAmount: Bool { amountMinor == nil }
     var counts: Bool { amountMinor != nil && !excluded }
+    var isSuspectedDuplicate: Bool { dupStatus == "suspected" && dupGroup != nil }
+    var isManual: Bool { source == "manual" }
     var date: Date { occurredAt ?? receivedAt }
     var isOutgoing: Bool { direction != "in" }
 
@@ -164,6 +168,27 @@ struct RuleDraft: Encodable {
     var applyToExisting: Bool
 }
 
+struct DuplicateGroup: Codable, Identifiable, Hashable {
+    let group: String
+    let transactions: [RemoteTransaction]
+    var id: String { group }
+}
+
+struct MergeResult: Codable {
+    let kept: RemoteTransaction
+    let removed: RemoteTransaction
+}
+
+/// A movement entered by hand (cash).
+struct ManualDraft: Encodable {
+    var amountMinor: Int
+    var direction: String
+    var description: String
+    var occurredAt: Date
+    var categoryId: String?
+    var note: String?
+}
+
 struct SearchResult: Codable {
     let total: Int
     let transactions: [RemoteTransaction]
@@ -184,6 +209,9 @@ struct TransactionEdit {
     var excluded: Bool?
     var amountMinor: Int?
     var direction: String?
+    var occurredAt: Date?
+    /// Only for entries made by hand.
+    var description: String?
 
     var json: [String: Any] {
         var out: [String: Any] = [:]
@@ -197,6 +225,8 @@ struct TransactionEdit {
         if let excluded { out["excluded"] = excluded }
         if let amountMinor { out["amountMinor"] = amountMinor }
         if let direction { out["direction"] = direction }
+        if let occurredAt { out["occurredAt"] = occurredAt.ISO8601Format() }
+        if let description { out["description"] = description }
         return out
     }
 }
@@ -283,6 +313,43 @@ final class MyLifeAPI {
         struct Out: Decodable { let updated: Int }
         let out: Out = try await send("POST", "v1/transactions/bulk", body: try JSONSerialization.data(withJSONObject: body))
         return out.updated
+    }
+
+    // MARK: Hand entries, delete, merge, duplicates
+
+    func createManual(_ draft: ManualDraft) async throws -> RemoteTransaction {
+        try await send("POST", "v1/transactions", body: try Self.encoder.encode(draft))
+    }
+
+    func deleteTransaction(id: String) async throws {
+        try await sendNoContent("DELETE", "v1/transactions/\(id)")
+    }
+
+    func restoreTransaction(id: String) async throws -> RemoteTransaction {
+        try await send("POST", "v1/transactions/\(id)/restore")
+    }
+
+    /// `id` disappears into `intoId` (undo with restore).
+    func merge(id: String, into intoId: String) async throws -> MergeResult {
+        try await send("POST", "v1/transactions/\(id)/merge", body: try JSONSerialization.data(withJSONObject: ["intoId": intoId]))
+    }
+
+    func duplicates() async throws -> [DuplicateGroup] {
+        try await send("GET", "v1/transactions/duplicates")
+    }
+
+    func scanDuplicates() async throws -> Int {
+        struct Out: Decodable { let groups: Int }
+        let out: Out = try await send("POST", "v1/transactions/duplicates/scan")
+        return out.groups
+    }
+
+    /// Keep one (the rest are removed) or `nil` for "not duplicates". Returns how many were removed.
+    func resolveDuplicates(group: String, keepId: String?) async throws -> Int {
+        struct Out: Decodable { let removed: Int }
+        let body: [String: Any] = ["keepId": keepId ?? NSNull()]
+        let out: Out = try await send("POST", "v1/transactions/duplicates/\(group)/resolve", body: try JSONSerialization.data(withJSONObject: body))
+        return out.removed
     }
 
     // MARK: Categories

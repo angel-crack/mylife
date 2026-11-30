@@ -7,6 +7,7 @@ import SwiftUI
 import SwiftData
 
 struct DashboardView: View {
+    @Environment(HealthStore.self) private var health
     @State private var viewModel: DashboardViewModel
     private let metricCardHeight: CGFloat = 118
 
@@ -23,9 +24,9 @@ struct DashboardView: View {
                         .padding(.horizontal, AppSpacing.lg)
 
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: AppSpacing.sm), GridItem(.flexible())], spacing: AppSpacing.sm) {
-                        MetricCard(title: "Sleep", value: viewModel.sleepDurationText, symbolName: "moon.zzz.fill", tint: .indigo)
+                        MetricCard(title: "Sleep", value: sleepText, subtitle: sleepSubtitle, symbolName: "moon.zzz.fill", tint: .indigo)
                             .frame(height: metricCardHeight)
-                        MetricCard(title: "Activity", value: "\(viewModel.stepsText) steps", symbolName: "figure.walk", tint: .green)
+                        MetricCard(title: "Activity", value: stepsText, subtitle: caloriesSubtitle, symbolName: "figure.walk", tint: .green)
                             .frame(height: metricCardHeight)
                         MetricCard(title: "Spending", value: viewModel.totalSpendingText, symbolName: "dollarsign.circle.fill", tint: .orange)
                             .frame(height: metricCardHeight)
@@ -50,6 +51,7 @@ struct DashboardView: View {
                 }
                 .padding(.vertical)
             }
+            .task { await health.loadIfConnected() }
             .navigationTitle("Dashboard")
             .navigationBarTitleDisplayMode(.inline)
             .background(AppColors.groupedBackground)
@@ -63,6 +65,29 @@ struct DashboardView: View {
                 }
             }
         }
+    }
+}
+
+extension DashboardView {
+    /// Real numbers once Apple Health is connected; the sample data otherwise.
+    private var sleepText: String {
+        if health.isConnected { return health.lastNight?.asleep.sleepText ?? "—" }
+        return viewModel.sleepDurationText
+    }
+
+    private var sleepSubtitle: String? {
+        guard let night = health.lastNight else { return nil }
+        return "Score \(night.score.value) · \(night.score.label)"
+    }
+
+    private var stepsText: String {
+        if health.isConnected { return "\(HealthMetric.steps.format(health.today?.steps ?? 0)) steps" }
+        return "\(viewModel.stepsText) steps"
+    }
+
+    private var caloriesSubtitle: String? {
+        guard health.isConnected, let today = health.today else { return nil }
+        return "\(HealthMetric.activeEnergy.format(today.activeKcal)) active"
     }
 }
 

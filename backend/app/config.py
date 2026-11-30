@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     # Bank messages carry local wall-clock times without a zone.
     default_timezone: str = "America/Bogota"
     default_currency: str = "COP"
+    # Same amount from the same sender within this many seconds → "possible duplicate".
+    duplicate_suspect_seconds: int = 15
 
     @property
     def allowed_email_set(self) -> set[str]:

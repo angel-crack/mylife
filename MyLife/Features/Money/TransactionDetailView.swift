@@ -17,9 +17,13 @@ struct TransactionDetailView: View {
     @State private var alias = ""
     @State private var note = ""
     @State private var creatingRule = false
+    @State private var confirmDelete = false
+    @State private var cashDescription = ""
+    @State private var cashDate = Date()
     @FocusState private var focused: Field?
+    @Environment(\.dismiss) private var dismiss
 
-    private enum Field { case amount, alias, note }
+    private enum Field { case amount, alias, note, description }
 
     var body: some View {
         if let t = store.transaction(id: transactionId) {
@@ -51,7 +55,39 @@ struct TransactionDetailView: View {
                 .padding(.vertical, AppSpacing.sm)
             }
 
-            if t.isMissingAmount {
+            if let group = store.duplicateGroup(for: t) {
+                Section {
+                    Label("Possible duplicate of \(group.transactions.count - 1) other message\(group.transactions.count == 2 ? "" : "s") with the same amount, seconds apart.", systemImage: "link")
+                        .foregroundStyle(AppColors.warning)
+                    Button("Keep this one, remove the others") { Task { await store.resolve(group, keep: t) } }
+                    Button("Not duplicates") { Task { await store.resolve(group, keep: nil) } }
+                }
+                .font(AppTypography.subheadline)
+            }
+
+            if t.isManual {
+                Section {
+                    TextField("Description", text: $cashDescription)
+                        .focused($focused, equals: .description)
+                        .submitLabel(.done)
+                        .onSubmit { Task { await saveCash(t) } }
+                    TextField("Amount", text: $amountText, prompt: Text(verbatim: t.amount?.formatted() ?? "Amount"))
+                        .keyboardType(.decimalPad)
+                        .focused($focused, equals: .amount)
+                        .font(AppTypography.body.monospacedDigit())
+                    Picker("Direction", selection: $direction) {
+                        Text("Paid").tag("out")
+                        Text("Received").tag("in")
+                    }
+                    .pickerStyle(.segmented)
+                    DatePicker("When", selection: $cashDate, in: ...Date())
+                    Button("Save Changes") { Task { await saveCash(t) } }
+                } header: {
+                    Text("Cash entry")
+                } footer: {
+                    Text("Leave the amount empty to keep \(t.amountText ?? "it").")
+                }
+            } else if t.isMissingAmount {
                 Section {
                     TextField("Amount", text: $amountText)
                         .keyboardType(.decimalPad)
@@ -63,7 +99,7 @@ struct TransactionDetailView: View {
                     }
                     .pickerStyle(.segmented)
                     Button("Save Amount") { Task { await saveAmount(t) } }
-                        .disabled(minorUnits(amountText) == nil)
+                        .disabled(AmountInput.minorUnits(amountText) == nil)
                 } header: {
                     Text("Amount")
                 } footer: {
@@ -101,10 +137,12 @@ struct TransactionDetailView: View {
             }
 
             Section {
-                TextField("Name (shown instead of \(t.merchant ?? "the merchant"))", text: $alias)
-                    .focused($focused, equals: .alias)
-                    .submitLabel(.done)
-                    .onSubmit { Task { await saveText(t) } }
+                if !t.isManual {
+                    TextField("Name (shown instead of \(t.merchant ?? "the merchant"))", text: $alias)
+                        .focused($focused, equals: .alias)
+                        .submitLabel(.done)
+                        .onSubmit { Task { await saveText(t) } }
+                }
                 TextField("Note", text: $note, axis: .vertical)
                     .focused($focused, equals: .note)
                     .lineLimit(1...4)
@@ -116,15 +154,12 @@ struct TransactionDetailView: View {
                 Text("Exclude transfers between your own accounts so they don't count as spending.")
             }
 
-            Section("Message") {
-                Text(t.body)
-                    .font(AppTypography.subheadline)
-                    .textSelection(.enabled)
-                detailRow("From", t.sender ?? t.source.uppercased())
-                if let institution = t.institution { detailRow("Bank", institution) }
-                if let last4 = t.instrumentLast4 { detailRow(t.instrumentType == "account" ? "Account" : "Card", "•••\(last4.suffix(4))") }
-                if let counterparty = t.counterpartyAccount { detailRow("To", counterparty) }
-                detailRow("Received", t.receivedAt.formatted(date: .abbreviated, time: .shortened))
+            if !t.isManual { messageSection(t) }
+
+            Section {
+                Button("Delete", role: .destructive) { confirmDelete = true }
+            } footer: {
+                Text(t.isManual ? "You can undo this right after." : "The same bank message won't be added again. You can undo this right after.")
             }
 
             if let error = store.errorMessage {
@@ -133,10 +168,20 @@ struct TransactionDetailView: View {
         }
         .navigationTitle(t.title)
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Delete “\(t.title)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                Task {
+                    await store.delete(t)
+                    dismiss()
+                }
+            }
+        }
         .onAppear {
             alias = t.merchantAlias ?? ""
             note = t.note ?? ""
             direction = t.direction ?? (t.kind == "transfer_in" || t.kind == "income" ? "in" : "out")
+            cashDescription = t.merchant ?? ""
+            cashDate = t.date
         }
         .onChange(of: focused) { old, _ in
             if old == .alias || old == .note { Task { await saveText(t) } }
@@ -152,6 +197,19 @@ struct TransactionDetailView: View {
         }
     }
 
+    private func messageSection(_ t: RemoteTransaction) -> some View {
+            Section("Message") {
+                Text(t.body)
+                    .font(AppTypography.subheadline)
+                    .textSelection(.enabled)
+                detailRow("From", t.sender ?? t.source.uppercased())
+                if let institution = t.institution { detailRow("Bank", institution) }
+                if let last4 = t.instrumentLast4 { detailRow(t.instrumentType == "account" ? "Account" : "Card", "•••\(last4.suffix(4))") }
+                if let counterparty = t.counterpartyAccount { detailRow("To", counterparty) }
+                detailRow("Received", t.receivedAt.formatted(date: .abbreviated, time: .shortened))
+            }
+    }
+
     private func detailRow(_ label: String, _ value: String) -> some View {
         HStack {
             Text(label).foregroundStyle(AppColors.secondaryText)
@@ -161,28 +219,22 @@ struct TransactionDetailView: View {
         .font(AppTypography.subheadline)
     }
 
-    /// "2.500.000", "2,500,000.50" or "2500000" → minor units, same rules as the server.
-    private func minorUnits(_ text: String) -> Int? {
-        let s = text.filter { $0.isNumber || $0 == "." || $0 == "," }
-        guard let lastDigit = s.last, lastDigit.isNumber else { return nil }
-        let separators = s.indices.filter { s[$0] == "." || s[$0] == "," }
-        var whole = s, cents = "00"
-        if let last = separators.last {
-            let tail = s[s.index(after: last)...]
-            if tail.count <= 2 {
-                whole = String(s[..<last])
-                cents = String(tail).padding(toLength: 2, withPad: "0", startingAt: 0)
-            }
-        }
-        guard let units = Int(whole.filter(\.isNumber).isEmpty ? "0" : whole.filter(\.isNumber)), let c = Int(cents) else { return nil }
-        let value = units * 100 + c
-        return value > 0 ? value : nil
-    }
-
     private func saveAmount(_ t: RemoteTransaction) async {
-        guard let minor = minorUnits(amountText) else { return }
+        guard let minor = AmountInput.minorUnits(amountText) else { return }
         focused = nil
         if await store.update(t, TransactionEdit(amountMinor: minor, direction: direction)) { amountText = "" }
+    }
+
+    private func saveCash(_ t: RemoteTransaction) async {
+        focused = nil
+        var edit = TransactionEdit()
+        let description = cashDescription.trimmingCharacters(in: .whitespaces)
+        if !description.isEmpty, description != t.merchant { edit.description = description }
+        if let minor = AmountInput.minorUnits(amountText), minor != t.amountMinor { edit.amountMinor = minor }
+        if direction != t.direction { edit.direction = direction }
+        if abs(cashDate.timeIntervalSince(t.date)) > 30 { edit.occurredAt = cashDate }
+        guard edit.description != nil || edit.amountMinor != nil || edit.direction != nil || edit.occurredAt != nil else { return }
+        if await store.update(t, edit) { amountText = "" }
     }
 
     private func saveText(_ t: RemoteTransaction) async {

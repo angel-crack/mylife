@@ -110,7 +110,7 @@ async def count_matching(db: AsyncDatabase, owner_sub: str, conditions: list[dic
     """(transactions matching, of which a rule may still change: not categorized by hand)."""
     rule = {"conditions": conditions}
     total = changeable = 0
-    async for tx in db.transactions.find({"ownerSub": owner_sub}):
+    async for tx in db.transactions.find({"ownerSub": owner_sub, "deletedAt": None}):
         if rule_matches(rule, tx):
             total += 1
             changeable += _can_recategorize(tx)
@@ -119,7 +119,7 @@ async def count_matching(db: AsyncDatabase, owner_sub: str, conditions: list[dic
 
 async def apply_to_existing(db: AsyncDatabase, owner_sub: str, rule: dict) -> int:
     """Applies `rule` to stored transactions it matches, except hand-categorized ones."""
-    ids = [tx["_id"] async for tx in db.transactions.find({"ownerSub": owner_sub}) if rule_matches(rule, tx) and _can_recategorize(tx)]
+    ids = [tx["_id"] async for tx in db.transactions.find({"ownerSub": owner_sub, "deletedAt": None}) if rule_matches(rule, tx) and _can_recategorize(tx)]
     if not ids:
         return 0
     result = await db.transactions.update_many({"_id": {"$in": ids}, "ownerSub": owner_sub}, {"$set": rule_changes(rule)})

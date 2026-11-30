@@ -27,6 +27,8 @@ struct MyLifeApp: App {
             self.habitRepository = habitRepository
             // App Intents (Report Transaction) run in this process and get these via @Dependency.
             AppDependencyManager.shared.add(dependency: repository)
+            // Sleep from Apple Health shows up in the Timeline as bedtime / wake-up events.
+            HealthStore.shared.eventRepository = repository
         } catch {
             fatalError("Unable to initialize local persistence: \(error)")
         }
@@ -40,5 +42,6 @@ struct MyLifeApp: App {
         .environment(\.eventRepository, eventRepository)
         .environment(\.habitRepository, habitRepository)
         .environment(AuthService.shared)
+        .environment(HealthStore.shared)
     }
 }

@@ -8,6 +8,11 @@ import SwiftUI
 struct MoneyView: View {
     @Environment(AuthService.self) private var auth
     @State private var store: MoneyStore
+    @State private var tab: Tab = .movements
+    @State private var addingCash = false
+    @State private var dropTarget: String?
+
+    enum Tab: Hashable { case movements, duplicates }
 
     init(eventRepository: EventRepository?) {
         _store = State(initialValue: MoneyStore(eventRepository: eventRepository))
@@ -17,7 +22,16 @@ struct MoneyView: View {
         NavigationStack {
             Group {
                 if auth.state == .signedIn {
-                    transactionList
+                    VStack(spacing: 0) {
+                        Picker("View", selection: $tab) {
+                            Text("Movements").tag(Tab.movements)
+                            Text(store.duplicateGroups.isEmpty ? "Duplicates" : "Duplicates (\(store.duplicateGroups.count))").tag(Tab.duplicates)
+                        }
+                        .pickerStyle(.segmented)
+                        .padding(.horizontal, AppSpacing.lg)
+                        .padding(.vertical, AppSpacing.sm)
+                        if tab == .movements { transactionList } else { DuplicatesView() }
+                    }
                 } else {
                     EmptyStateView(
                         symbolName: "person.crop.circle.badge.checkmark",
@@ -33,6 +47,10 @@ struct MoneyView: View {
             .toolbar {
                 if auth.state == .signedIn {
                     ToolbarItem(placement: .topBarTrailing) {
+                        Button { addingCash = true } label: { Image(systemName: "plus") }
+                            .accessibilityLabel("New Cash Entry")
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             NavigationLink { CategoriesView() } label: { Label("Categories", systemImage: "square.grid.2x2") }
                             NavigationLink { RulesView() } label: { Label("Rules", systemImage: "wand.and.stars") }
@@ -44,6 +62,10 @@ struct MoneyView: View {
                     }
                 }
             }
+        }
+        .overlay(alignment: .bottom) { undoToast }
+        .sheet(isPresented: $addingCash) {
+            NavigationStack { ManualEntryView() }.environment(store)
         }
         .environment(store)
         .task(id: auth.state) {
@@ -60,6 +82,16 @@ struct MoneyView: View {
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
+            }
+
+            if !store.duplicateGroups.isEmpty {
+                Section {
+                    Button { tab = .duplicates } label: {
+                        Label("\(store.duplicateGroups.count) possible duplicate\(store.duplicateGroups.count == 1 ? "" : "s") to review", systemImage: "link")
+                            .foregroundStyle(AppColors.warning)
+                    }
+                }
+                .font(AppTypography.subheadline)
             }
 
             if store.needsReviewCount > 0 || store.uncategorizedCount > 0 {
@@ -121,7 +153,27 @@ struct MoneyView: View {
                         } label: {
                             TransactionRow(transaction: t, category: store.category(id: t.categoryId))
                         }
+                        // Long-press and drag a row onto another: the dragged one is merged into it.
+                        .draggable(t.id) {
+                            TransactionRow(transaction: t, category: store.category(id: t.categoryId))
+                                .padding()
+                                .frame(width: 320)
+                                .background(AppColors.surfaceGrouped, in: RoundedRectangle(cornerRadius: 12))
+                        }
+                        .dropDestination(for: String.self) { ids, _ in
+                            guard let dragged = ids.first, dragged != t.id else { return false }
+                            Task { await store.merge(dragged, into: t) }
+                            return true
+                        } isTargeted: { targeted in
+                            dropTarget = targeted ? t.id : (dropTarget == t.id ? nil : dropTarget)
+                        }
+                        .listRowBackground(dropTarget == t.id ? AppColors.accent.opacity(0.18) : nil)
                         .swipeActions {
+                            Button(role: .destructive) {
+                                Task { await store.delete(t) }
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
                             if !t.isMissingAmount {
                                 Button(t.excluded ? "Include" : "Exclude") {
                                     Task { await store.toggleExcluded(t) }
@@ -137,6 +189,28 @@ struct MoneyView: View {
         .refreshable { await store.load() }
         .overlay {
             if store.isLoading && store.transactions.isEmpty { ProgressView() }
+        }
+    }
+}
+
+extension MoneyView {
+    @ViewBuilder
+    fileprivate var undoToast: some View {
+        if let removal = store.lastRemoval {
+            HStack(spacing: AppSpacing.md) {
+                Text(removal.message)
+                    .font(AppTypography.subheadline)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+                Button("Undo") { Task { await store.undoLastRemoval() } }
+                    .font(AppTypography.subheadline.weight(.semibold))
+            }
+            .padding(AppSpacing.md)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .padding(.horizontal, AppSpacing.lg)
+            .padding(.bottom, AppSpacing.xl)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .animation(.snappy, value: store.lastRemoval)
         }
     }
 }
@@ -163,6 +237,11 @@ private struct TransactionRow: View {
                     .font(AppTypography.caption)
                     .foregroundStyle(AppColors.secondaryText)
                     .lineLimit(transaction.parsed ? 1 : 2)
+                if transaction.isSuspectedDuplicate {
+                    Label("Possible duplicate", systemImage: "link")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(AppColors.warning)
+                }
             }
 
             Spacer(minLength: AppSpacing.sm)
@@ -186,7 +265,7 @@ private struct TransactionRow: View {
         case "transfer_out", "transfer_in": "arrow.left.arrow.right"
         case "payment": "doc.text.fill"
         case "income": "banknote.fill"
-        default: transaction.instrumentType == "credit_card" ? "creditcard.fill" : "cart.fill"
+        default: transaction.isManual ? "banknote" : (transaction.instrumentType == "credit_card" ? "creditcard.fill" : "cart.fill")
         }
     }
 

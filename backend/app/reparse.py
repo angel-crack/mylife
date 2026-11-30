@@ -37,7 +37,7 @@ def parsed_fields(parsed, received_at) -> dict:
 
 async def reparse(db, settings, dry_run: bool = False) -> Counter:
     counts: Counter[str] = Counter()
-    async for tx in db.transactions.find({"parsed": False}):
+    async for tx in db.transactions.find({"parsed": False, "deletedAt": None}):
         parsed = parse(tx["body"], timezone=settings.default_timezone, currency=settings.default_currency)
         if parsed is None:
             counts["still unrecognized"] += 1

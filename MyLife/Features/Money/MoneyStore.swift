@@ -9,11 +9,40 @@
 import Foundation
 import Observation
 
+struct Removal: Equatable {
+    let id: String
+    let message: String
+}
+
+/// "15.000", "15,000.50", "15000" → minor units, the same way the server reads bank amounts.
+enum AmountInput {
+    static func minorUnits(_ text: String) -> Int? {
+        let s = text.filter { $0.isNumber || $0 == "." || $0 == "," }
+        guard let lastDigit = s.last, lastDigit.isNumber else { return nil }
+        let separators = s.indices.filter { s[$0] == "." || s[$0] == "," }
+        var whole = s, cents = "00"
+        if let last = separators.last {
+            let tail = s[s.index(after: last)...]
+            if tail.count <= 2 {
+                whole = String(s[..<last])
+                cents = String(tail).padding(toLength: 2, withPad: "0", startingAt: 0)
+            }
+        }
+        let digits = whole.filter(\.isNumber)
+        guard let units = Int(digits.isEmpty ? "0" : digits), let c = Int(cents) else { return nil }
+        let value = units * 100 + c
+        return value > 0 ? value : nil
+    }
+}
+
 @Observable
 final class MoneyStore {
     private(set) var transactions: [RemoteTransaction] = []
     private(set) var categories: [RemoteCategory] = []
     private(set) var rules: [RemoteRule] = []
+    private(set) var duplicateGroups: [DuplicateGroup] = []
+    /// The last delete or merge, offered for undo for a few seconds.
+    private(set) var lastRemoval: Removal?
     private(set) var isLoading = false
     var errorMessage: String?
 
@@ -90,7 +119,8 @@ final class MoneyStore {
             async let txs = api.transactions(from: from)
             async let cats = api.categories()
             async let rls = api.rules()
-            (transactions, categories, rules) = try await (txs, cats, rls)
+            async let dups = api.duplicates()
+            (transactions, categories, rules, duplicateGroups) = try await (txs, cats, rls, dups)
             errorMessage = nil
             if let eventRepository { _ = try? TransactionEventRecorder.record(transactions, in: eventRepository) }
         } catch {
@@ -137,6 +167,85 @@ final class MoneyStore {
 
     private func replace(_ updated: RemoteTransaction) {
         if let i = transactions.firstIndex(where: { $0.id == updated.id }) { transactions[i] = updated }
+    }
+
+    // MARK: Hand entries
+
+    func createManual(_ draft: ManualDraft) async -> Bool {
+        await run {
+            let created = try await api.createManual(draft)
+            transactions.insert(created, at: 0)
+            if let eventRepository { _ = try? TransactionEventRecorder.record([created], in: eventRepository) }
+        }
+    }
+
+    // MARK: Delete, merge, undo
+
+    func delete(_ transaction: RemoteTransaction) async {
+        await run {
+            try await api.deleteTransaction(id: transaction.id)
+            transactions.removeAll { $0.id == transaction.id }
+            try await refreshDuplicates()
+            offerUndo(Removal(id: transaction.id, message: "Deleted “\(transaction.title)”"))
+        }
+    }
+
+    /// Drag-and-drop: `dragged` disappears into `target`.
+    func merge(_ draggedId: String, into target: RemoteTransaction) async {
+        guard draggedId != target.id, let dragged = transaction(id: draggedId) else { return }
+        await run {
+            let result = try await api.merge(id: draggedId, into: target.id)
+            transactions.removeAll { $0.id == draggedId }
+            replace(result.kept)
+            try await refreshDuplicates()
+            offerUndo(Removal(id: draggedId, message: "Merged “\(dragged.title)” into “\(target.title)”"))
+        }
+    }
+
+    func undoLastRemoval() async {
+        guard let removal = lastRemoval else { return }
+        lastRemoval = nil
+        await run {
+            _ = try await api.restoreTransaction(id: removal.id)
+            await load()
+        }
+    }
+
+    private func offerUndo(_ removal: Removal) {
+        lastRemoval = removal
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            if lastRemoval == removal { lastRemoval = nil }
+        }
+    }
+
+    // MARK: Duplicates
+
+    func refreshDuplicates() async throws {
+        duplicateGroups = try await api.duplicates()
+    }
+
+    /// Looks for possible duplicates among stored transactions. Returns how many groups there are.
+    func scanDuplicates() async -> Int? {
+        var groups: Int?
+        await run {
+            groups = try await api.scanDuplicates()
+            await load()
+        }
+        return groups
+    }
+
+    /// Keep one of the group (others removed) or `nil` for "not duplicates".
+    func resolve(_ group: DuplicateGroup, keep: RemoteTransaction?) async {
+        await run {
+            _ = try await api.resolveDuplicates(group: group.group, keepId: keep?.id)
+            await load()
+        }
+    }
+
+    func duplicateGroup(for transaction: RemoteTransaction) -> DuplicateGroup? {
+        guard let group = transaction.dupGroup else { return nil }
+        return duplicateGroups.first { $0.group == group }
     }
 
     // MARK: Categories

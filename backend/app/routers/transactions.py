@@ -1,5 +1,6 @@
 """Transactions reported from bank notifications (iOS Shortcut → App Intent → here)."""
 
+import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -9,7 +10,9 @@ from pymongo import ReturnDocument
 
 from ..auth import CurrentPrincipal
 from ..config import Settings, get_settings
+from .. import duplicates
 from ..ingest import store_message
+from ..rules import categorize
 from ..rules import conditions_match
 from .rules import Condition
 
@@ -34,6 +37,8 @@ class TransactionPatch(BaseModel):
     amountMinor: int | None = Field(default=None, gt=0)
     direction: Literal["out", "in"] | None = None
     occurredAt: datetime | None = None
+    # Only for entries made by hand (cash): what it was.
+    description: str | None = Field(default=None, min_length=1, max_length=120)
 
 
 class TransactionOut(BaseModel):
@@ -59,6 +64,11 @@ class TransactionOut(BaseModel):
     categoryId: str | None = None
     ruleId: str | None = None
     categorySource: str | None = None  # "rule" or "manual"
+    # Possible duplicates share a dupGroup while dupStatus is "suspected".
+    dupGroup: str | None = None
+    dupStatus: str | None = None
+    mergedInto: str | None = None
+    deletedAt: datetime | None = None
     note: str | None = None
     excluded: bool = False
     createdAt: datetime
@@ -109,7 +119,7 @@ async def list_transactions(
     to: datetime | None = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
 ) -> list[TransactionOut]:
-    query: dict = {"ownerSub": principal.sub}
+    query: dict = {"ownerSub": principal.sub, **duplicates.ACTIVE}
     if from_ or to:
         # Unparsed messages have no occurredAt: fall back to when they arrived.
         rng = {k: v for k, v in (("$gte", from_), ("$lt", to)) if v is not None}
@@ -136,7 +146,7 @@ class SearchOut(BaseModel):
 @router.post("/search", response_model=SearchOut)
 async def search(data: SearchIn, principal: CurrentPrincipal, request: Request) -> SearchOut:
     """Filters with the same matching as rules (case/accent-insensitive), plus AND/OR."""
-    query: dict = {"ownerSub": principal.sub}
+    query: dict = {"ownerSub": principal.sub, **duplicates.ACTIVE}
     if data.uncategorizedOnly:
         query["categoryId"] = None
     if data.from_ or data.to:
@@ -176,8 +186,112 @@ async def bulk_update(data: BulkIn, principal: CurrentPrincipal, request: Reques
             update["$unset"] = {"ruleId": ""}
     if "excluded" in fields and data.excluded is not None:
         update["$set"]["excluded"] = data.excluded
-    result = await db.transactions.update_many({"_id": {"$in": data.ids}, "ownerSub": principal.sub}, update)
+    result = await db.transactions.update_many({"_id": {"$in": data.ids}, "ownerSub": principal.sub, **duplicates.ACTIVE}, update)
     return BulkOut(updated=result.modified_count)
+
+
+class ManualIn(BaseModel):
+    """A movement entered by hand (cash, or anything without a bank message)."""
+    amountMinor: int = Field(gt=0)
+    direction: Literal["out", "in"] = "out"
+    description: str = Field(min_length=1, max_length=120)
+    occurredAt: datetime | None = None
+    categoryId: str | None = None
+    note: str | None = Field(default=None, max_length=1000)
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+
+
+def _manual_kind(direction: str) -> str:
+    return "income" if direction == "in" else "purchase"
+
+
+async def _is_manual(db, owner_sub: str, tx_id: str) -> bool:
+    return await db.transactions.count_documents({"_id": tx_id, "ownerSub": owner_sub, "source": "manual"}, limit=1) > 0
+
+
+@router.post("", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)
+async def create_manual(
+    data: ManualIn, principal: CurrentPrincipal, request: Request, settings: Annotated[Settings, Depends(get_settings)]
+) -> TransactionOut:
+    db = request.app.state.db
+    now = datetime.now(UTC)
+    tx_id = str(uuid.uuid4())
+    description = data.description.strip()
+    doc: dict = {
+        "_id": tx_id,
+        "ownerSub": principal.sub,
+        "source": "manual",
+        "sender": None,
+        "body": description,
+        "bodyHash": f"manual:{tx_id}",  # never collides with a message
+        "receivedAt": now,
+        "parsed": True,
+        "parser": "manual",
+        "institution": "Cash",
+        "kind": _manual_kind(data.direction),
+        "direction": data.direction,
+        "amountMinor": data.amountMinor,
+        "currency": (data.currency or settings.default_currency).upper(),
+        "merchant": description,
+        "instrumentType": "cash",
+        "occurredAt": (data.occurredAt or now).astimezone(UTC),
+        "needsAmount": False,
+        "excluded": False,
+        "note": data.note,
+        "createdAt": now,
+    }
+    if data.categoryId:
+        if await db.categories.count_documents({"_id": data.categoryId, "ownerSub": principal.sub}, limit=1) == 0:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unknown category")
+        doc.update(categoryId=data.categoryId, categorySource="manual")
+    else:
+        doc.update(await categorize(db, principal.sub, doc))
+    await db.transactions.insert_one(doc)
+    return _out(doc)
+
+
+class DuplicateGroup(BaseModel):
+    group: str
+    transactions: list[TransactionOut]
+
+
+@router.get("/duplicates", response_model=list[DuplicateGroup])
+async def list_duplicates(principal: CurrentPrincipal, request: Request) -> list[DuplicateGroup]:
+    cursor = request.app.state.db.transactions.find(
+        {"ownerSub": principal.sub, "dupStatus": "suspected", **duplicates.ACTIVE}
+    ).sort("receivedAt", -1)
+    groups: dict[str, list[TransactionOut]] = {}
+    async for d in cursor:
+        groups.setdefault(d["dupGroup"], []).append(_out(d))
+    return [DuplicateGroup(group=g, transactions=sorted(txs, key=lambda t: t.receivedAt)) for g, txs in groups.items() if len(txs) > 1]
+
+
+class ScanOut(BaseModel):
+    groups: int
+
+
+@router.post("/duplicates/scan", response_model=ScanOut)
+async def scan_duplicates(principal: CurrentPrincipal, request: Request, settings: Annotated[Settings, Depends(get_settings)]) -> ScanOut:
+    """Looks for possible duplicates among what's already stored (e.g. imported months)."""
+    return ScanOut(groups=await duplicates.scan(request.app.state.db, principal.sub, settings.duplicate_suspect_seconds))
+
+
+class ResolveIn(BaseModel):
+    # The one to keep (others are merged into it), or null for "not duplicates".
+    keepId: str | None
+
+
+class ResolveOut(BaseModel):
+    removed: int
+
+
+@router.post("/duplicates/{group}/resolve", response_model=ResolveOut)
+async def resolve_duplicates(group: str, data: ResolveIn, principal: CurrentPrincipal, request: Request) -> ResolveOut:
+    try:
+        removed = await duplicates.resolve(request.app.state.db, principal.sub, group, data.keepId)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from None
+    return ResolveOut(removed=removed)
 
 
 @router.patch("/{transaction_id}", response_model=TransactionOut)
@@ -203,9 +317,17 @@ async def update_transaction(transaction_id: str, patch: TransactionPatch, princ
         update["$set"]["needsAmount"] = False
     if "occurredAt" in changes:
         changes["occurredAt"] = changes["occurredAt"].astimezone(UTC)
+    if "direction" in changes:
+        changes["kind"] = _manual_kind(changes["direction"]) if await _is_manual(db, principal.sub, transaction_id) else None
+        if changes["kind"] is None:
+            changes.pop("kind")
+    if (description := changes.pop("description", None)) is not None:
+        if not await _is_manual(db, principal.sub, transaction_id):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Only entries made by hand have a description; use merchantAlias")
+        changes.update(merchant=description.strip(), body=description.strip())
     update["$set"].update(changes)
     doc = await db.transactions.find_one_and_update(
-        {"_id": transaction_id, "ownerSub": principal.sub}, update, return_document=ReturnDocument.AFTER
+        {"_id": transaction_id, "ownerSub": principal.sub, **duplicates.ACTIVE}, update, return_document=ReturnDocument.AFTER
     )
     if doc is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Transaction not found")
@@ -214,7 +336,41 @@ async def update_transaction(transaction_id: str, patch: TransactionPatch, princ
 
 @router.delete("/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_transaction(transaction_id: str, principal: CurrentPrincipal, request: Request) -> Response:
-    result = await request.app.state.db.transactions.delete_one({"_id": transaction_id, "ownerSub": principal.sub})
-    if result.deleted_count == 0:
+    """Hides it (restorable with POST /{id}/restore); the same message can't come back."""
+    db = request.app.state.db
+    now = datetime.now(UTC)
+    doc = await db.transactions.find_one_and_update(
+        {"_id": transaction_id, "ownerSub": principal.sub, **duplicates.ACTIVE},
+        {"$set": {"deletedAt": now, "updatedAt": now}, "$unset": {"dupStatus": ""}},
+    )
+    if doc is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Transaction not found")
+    await duplicates._settle_group(db, principal.sub, doc.get("dupGroup"))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{transaction_id}/restore", response_model=TransactionOut)
+async def restore_transaction(transaction_id: str, principal: CurrentPrincipal, request: Request) -> TransactionOut:
+    doc = await duplicates.restore(request.app.state.db, principal.sub, transaction_id)
+    if doc is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Nothing to restore")
+    return _out(doc)
+
+
+class MergeIn(BaseModel):
+    intoId: str
+
+
+class MergeOut(BaseModel):
+    kept: TransactionOut
+    removed: TransactionOut
+
+
+@router.post("/{transaction_id}/merge", response_model=MergeOut)
+async def merge_transaction(transaction_id: str, data: MergeIn, principal: CurrentPrincipal, request: Request) -> MergeOut:
+    """Drag-and-drop: `transaction_id` disappears into `intoId` (undo with /restore)."""
+    result = await duplicates.merge(request.app.state.db, principal.sub, transaction_id, data.intoId)
+    if result is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Both transactions must exist and be different")
+    kept, removed = result
+    return MergeOut(kept=_out(kept), removed=_out(removed))

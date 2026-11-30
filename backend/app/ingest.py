@@ -14,6 +14,7 @@ from pymongo.errors import DuplicateKeyError
 
 from .config import Settings
 from .parsers import ignore_reason, normalize, parse
+from .duplicates import flag_suspected
 from .rules import categorize
 
 # An SMS and an email for the same charge arrive minutes apart with different wording.
@@ -96,4 +97,5 @@ async def store_message(
     except DuplicateKeyError:
         # Two identical requests raced: return the stored one.
         return "duplicate", await db.transactions.find_one({"ownerSub": owner_sub, "bodyHash": h}), None
+    await flag_suspected(db, doc, settings.duplicate_suspect_seconds)
     return "created", doc, None
