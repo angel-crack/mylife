@@ -110,4 +110,6 @@ def test_date_range_filter(client):
 
 
 def test_not_allowed_account(client):
-    assert ingest(client, BANCOLOMBIA_PURCHASE, headers={"X-Dev-User": "stranger@example.com"}).status_code == 403
+    r = ingest(client, BANCOLOMBIA_PURCHASE, headers={"X-Dev-User": "stranger@example.com"})
+    assert r.status_code == 403
+    assert r.json()["detail"] == "stranger@example.com isn't allowed to use MyLife."

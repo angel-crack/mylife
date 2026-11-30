@@ -22,8 +22,8 @@ async def lifespan(app: FastAPI):
     app.state.db = db
     app.state.verifier = TokenVerifier(settings) if settings.auth_mode == "auth0" else None
     log.info(
-        "Started (%s, auth=%s, db=%s, allowed=%d)",
-        settings.environment, settings.auth_mode, settings.mongo_db, len(settings.allowed_email_set),
+        "Started (%s, auth=%s, db=%s, allowed=%d emails + %d subs)",
+        settings.environment, settings.auth_mode, settings.mongo_db, len(settings.allowed_email_set), len(settings.allowed_sub_set),
     )
     yield
     await client.close()

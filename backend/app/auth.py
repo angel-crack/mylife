@@ -5,6 +5,7 @@ expiry) and then check the caller against ALLOWED_EMAILS. All data is keyed by
 the Auth0 subject (`sub`).
 """
 
+import logging
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -13,6 +14,8 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from starlette.concurrency import run_in_threadpool
 
 from .config import Settings, get_settings
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -69,10 +72,26 @@ async def get_principal(
         # PyJWKClient fetches keys over HTTP synchronously: keep it off the event loop.
         principal = await run_in_threadpool(verifier.verify, authorization.split(" ", 1)[1].strip())
 
-    allowed = settings.allowed_email_set
-    if allowed and principal.email not in allowed:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="This account can't use MyLife")
+    check_allowed(principal, settings)
     return principal
+
+
+def check_allowed(principal: Principal, settings: Settings) -> None:
+    """ALLOWED_EMAILS / ALLOWED_SUBS: the Auth0 tenant is shared with Negentropix."""
+    if not settings.allowlist_enabled:
+        return
+    if principal.email in settings.allowed_email_set or principal.sub in settings.allowed_sub_set:
+        return
+    # Tell the caller which identity was refused (their own email only), so a
+    # wrong account and a missing email claim can be told apart from the app.
+    provider = principal.sub.split("|")[0]
+    if principal.email is None:
+        log.warning("Forbidden: %s token has no email claim and its sub is not allowed", provider)
+        detail = "Your sign-in didn't include a verified email, so MyLife can't check it."
+    else:
+        log.warning("Forbidden: %s user not in ALLOWED_EMAILS / ALLOWED_SUBS", provider)
+        detail = f"{principal.email} isn't allowed to use MyLife."
+    raise HTTPException(status.HTTP_403_FORBIDDEN, detail=detail)
 
 
 CurrentPrincipal = Annotated[Principal, Depends(get_principal)]

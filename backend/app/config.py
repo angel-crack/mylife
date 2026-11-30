@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # Comma-separated emails allowed to use the API. The Auth0 tenant is shared with
     # Negentropix, so other people there must not be able to store data here.
     allowed_emails: str = ""
+    # Comma-separated Auth0 user ids (`sub`) allowed too. Every token carries the
+    # sub, so this works even when the email claim is missing.
+    allowed_subs: str = ""
 
     # Bank messages carry local wall-clock times without a zone.
     default_timezone: str = "America/Bogota"
@@ -38,12 +41,20 @@ class Settings(BaseSettings):
     def allowed_email_set(self) -> set[str]:
         return {e.strip().lower() for e in self.allowed_emails.split(",") if e.strip()}
 
+    @property
+    def allowed_sub_set(self) -> set[str]:
+        return {s.strip() for s in self.allowed_subs.split(",") if s.strip()}
+
+    @property
+    def allowlist_enabled(self) -> bool:
+        return bool(self.allowed_email_set or self.allowed_sub_set)
+
     @model_validator(mode="after")
     def _check(self) -> "Settings":
         if self.environment == "production" and self.auth_mode != "auth0":
             raise ValueError("AUTH_MODE must be 'auth0' in production")
-        if self.environment == "production" and not self.allowed_email_set:
-            raise ValueError("ALLOWED_EMAILS is required in production")
+        if self.environment == "production" and not self.allowlist_enabled:
+            raise ValueError("ALLOWED_EMAILS or ALLOWED_SUBS is required in production")
         if self.auth_mode == "auth0" and not self.auth0_domain:
             raise ValueError("AUTH0_DOMAIN is required when AUTH_MODE=auth0")
         if self.auth_mode == "auth0" and not self.auth0_issuer:

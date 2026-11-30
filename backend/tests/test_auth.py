@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from app.auth import TokenVerifier
+from app.auth import Principal, TokenVerifier, check_allowed
 from app.config import Settings
 
 DOMAIN = "auth.example.com"
@@ -68,3 +68,17 @@ def test_production_requires_auth0_and_allowlist():
         Settings(environment="production", auth_mode="auth0", auth0_domain=DOMAIN, allowed_emails="")
     s = Settings(environment="production", auth_mode="auth0", auth0_domain=DOMAIN, allowed_emails=" Me@Example.com , ")
     assert s.allowed_email_set == {"me@example.com"}
+    s = Settings(environment="production", auth_mode="auth0", auth0_domain=DOMAIN, allowed_subs="auth0|abc, ")
+    assert s.allowed_sub_set == {"auth0|abc"}
+
+
+def test_allowlist_by_email_or_sub():
+    s = Settings(environment="test", auth_mode="auth0", auth0_domain=DOMAIN, allowed_emails="me@example.com", allowed_subs="auth0|me")
+    check_allowed(Principal(sub="auth0|other", email="me@example.com"), s)  # by email
+    check_allowed(Principal(sub="auth0|me", email=None), s)  # by sub, no email claim
+    with pytest.raises(HTTPException) as err:
+        check_allowed(Principal(sub="auth0|x", email=None), s)
+    assert err.value.status_code == 403 and "didn't include a verified email" in err.value.detail
+    with pytest.raises(HTTPException) as err:
+        check_allowed(Principal(sub="auth0|x", email="x@example.com"), s)
+    assert err.value.detail == "x@example.com isn't allowed to use MyLife."
