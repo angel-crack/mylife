@@ -17,6 +17,7 @@ final class HabitsViewModel: HabitProgressStore {
     private let habitRepository: HabitRepository
 
     private(set) var habits: [Habit]
+    @ObservationIgnored private var habitsObserver: NSObjectProtocol?
     var viewMode: HabitsViewMode = .cards
 
     init(repository: HabitRepository? = nil, dataProvider: DataProviding = MockDataService()) {
@@ -24,6 +25,21 @@ final class HabitsViewModel: HabitProgressStore {
         self.habitRepository = repository ?? Self.previewRepository()
         let mockHabits = dataProvider.dailySummary(for: Date()).habits
         self.habits = (try? self.habitRepository.fetchHabits()) ?? mockHabits
+        observeHabitChanges()
+    }
+
+    deinit {
+        if let habitsObserver { NotificationCenter.default.removeObserver(habitsObserver) }
+    }
+
+    /// Any save or delete of a habit, from any screen, reloads this copy (keeps Dashboard and Habits in sync).
+    private func observeHabitChanges() {
+        habitsObserver = NotificationCenter.default.addObserver(forName: HabitRepository.didChange, object: habitRepository, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let fresh = self.habitRepository.reload(keepingOrderOf: self.habits), fresh != self.habits else { return }
+                self.habits = fresh
+            }
+        }
     }
 
     func toggleCompletion(for habit: Habit) {

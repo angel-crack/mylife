@@ -8,6 +8,10 @@ import SwiftData
 
 @MainActor
 final class HabitRepository {
+    /// Posted (object: the repository) after any habit is saved or deleted, so every
+    /// screen holding a copy of the habits (Dashboard, Habits tab) can reload.
+    static let didChange = Notification.Name("HabitRepositoryDidChange")
+
     private let modelContext: ModelContext
 
     init(modelContext: ModelContext) {
@@ -31,6 +35,7 @@ final class HabitRepository {
             modelContext.insert(PersistedHabit(habit: habit))
         }
         try modelContext.save()
+        notifyChange()
     }
 
     func save(_ habits: [Habit]) throws {
@@ -42,13 +47,27 @@ final class HabitRepository {
             }
         }
         try modelContext.save()
+        notifyChange()
     }
 
     func delete(_ habit: Habit) throws {
         if let record = try record(for: habit.id) {
             modelContext.delete(record)
             try modelContext.save()
+            notifyChange()
         }
+    }
+
+    private func notifyChange() {
+        NotificationCenter.default.post(name: Self.didChange, object: self)
+    }
+
+    /// Fresh habits in the order of `current` (new ones at the end), so a reload
+    /// never shuffles what's on screen.
+    func reload(keepingOrderOf current: [Habit]) -> [Habit]? {
+        guard let fresh = try? fetchHabits() else { return nil }
+        let rank = Dictionary(uniqueKeysWithValues: current.enumerated().map { ($1.id, $0) })
+        return fresh.sorted { (rank[$0.id] ?? Int.max) < (rank[$1.id] ?? Int.max) }
     }
 
     func seedMockHabitsIfNeeded(_ habits: [Habit]) throws {

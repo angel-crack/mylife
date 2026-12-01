@@ -13,6 +13,7 @@ final class DashboardViewModel: HabitProgressStore {
 
     private(set) var summary: DailySummary
     private(set) var habits: [Habit]
+    @ObservationIgnored private var habitsObserver: NSObjectProtocol?
     private(set) var events: [Event]
     private(set) var eventErrorMessage: String?
 
@@ -26,6 +27,21 @@ final class DashboardViewModel: HabitProgressStore {
         self.events = []
         self.eventErrorMessage = nil
         loadEvents()
+        observeHabitChanges()
+    }
+
+    deinit {
+        if let habitsObserver { NotificationCenter.default.removeObserver(habitsObserver) }
+    }
+
+    /// Any save or delete of a habit, from any screen, reloads this copy (keeps Dashboard and Habits in sync).
+    private func observeHabitChanges() {
+        habitsObserver = NotificationCenter.default.addObserver(forName: HabitRepository.didChange, object: habitRepository, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let fresh = self.habitRepository.reload(keepingOrderOf: self.habits), fresh != self.habits else { return }
+                self.habits = fresh
+            }
+        }
     }
 
     func refresh() {

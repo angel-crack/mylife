@@ -68,7 +68,7 @@ struct SleepStageLegend: View {
 
     var body: some View {
         let stages: [SleepStage] = night.hasStages ? [.deep, .core, .rem, .awake] : [.asleep, .awake]
-        HStack(spacing: AppSpacing.md) {
+        HStack(alignment: .top, spacing: AppSpacing.md) {
             ForEach(stages, id: \.self) { stage in
                 let t = stage == .asleep ? night.asleep : night.time(in: stage)
                 VStack(alignment: .leading, spacing: 2) {
@@ -89,30 +89,50 @@ struct SleepStageLegend: View {
     }
 }
 
-/// Score ring + headline numbers for one night.
+/// Headline numbers for one night: duration and times on the left, a compact
+/// score ring on the right, efficiency and awakenings as labelled chips.
 struct SleepNightSummary: View {
     let night: SleepNight
 
     var body: some View {
         let score = night.score
-        HStack(spacing: AppSpacing.lg) {
-            ProgressRing(progress: Double(score.value) / 100, valueText: "\(score.value)", label: score.label, tint: score.color, lineWidth: 9)
-                .frame(width: 92, height: 92)
-            VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                Text(night.asleep.sleepText)
-                    .font(.system(.title, design: .rounded).weight(.bold).monospacedDigit())
-                Text("\(night.sleepOnset.formatted(date: .omitted, time: .shortened)) – \(night.wakeUp.formatted(date: .omitted, time: .shortened))")
-                    .font(AppTypography.subheadline)
-                    .foregroundStyle(AppColors.secondaryText)
-                HStack(spacing: AppSpacing.md) {
-                    Label(night.efficiency.formatted(.percent.precision(.fractionLength(0))), systemImage: "gauge.with.dots.needle.67percent")
-                    Label("\(night.awakenings)", systemImage: "eye")
+        VStack(alignment: .leading, spacing: AppSpacing.md) {
+            HStack(alignment: .center, spacing: AppSpacing.md) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(night.asleep.sleepText)
+                        .font(.system(.largeTitle, design: .rounded).weight(.bold).monospacedDigit())
+                    Text("\(night.sleepOnset.formatted(date: .omitted, time: .shortened)) – \(night.wakeUp.formatted(date: .omitted, time: .shortened))")
+                        .font(AppTypography.subheadline)
+                        .foregroundStyle(AppColors.secondaryText)
                 }
-                .font(AppTypography.caption)
-                .foregroundStyle(AppColors.secondaryText)
-                .labelStyle(.titleAndIcon)
+                Spacer(minLength: 0)
+                VStack(spacing: 4) {
+                    ProgressRing(progress: Double(score.value) / 100, valueText: "\(score.value)", tint: score.color, lineWidth: 5)
+                        .frame(width: 56, height: 56)
+                    Text(score.label)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(score.color)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Sleep score \(score.value), \(score.label)")
             }
-            Spacer(minLength: 0)
+            HStack(spacing: AppSpacing.sm) {
+                chip("gauge.with.dots.needle.67percent", "Efficiency", night.efficiency.formatted(.percent.precision(.fractionLength(0))))
+                chip("eye", "Awakenings", "\(night.awakenings)")
+                Spacer(minLength: 0)
+            }
         }
+    }
+
+    private func chip(_ icon: String, _ title: String, _ value: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon).foregroundStyle(AppColors.secondaryText)
+            Text(title).foregroundStyle(AppColors.secondaryText)
+            Text(value).fontWeight(.semibold).monospacedDigit()
+        }
+        .font(AppTypography.caption)
+        .padding(.horizontal, AppSpacing.sm)
+        .padding(.vertical, 5)
+        .background(AppColors.surface, in: Capsule())
     }
 }
