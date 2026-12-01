@@ -132,6 +132,20 @@ struct TransactionDetailView: View {
                 Button { creatingRule = true } label: {
                     Label("Create Rule…", systemImage: "wand.and.stars")
                 }
+                if t.isOutgoing, !store.fixedExpenses.isEmpty {
+                    Picker(selection: Binding(
+                        get: { t.fixedExpenseId },
+                        set: { id in
+                            let link: TransactionEdit.Category = if let id { .set(id) } else { .clear }
+                            Task { await store.update(t, TransactionEdit(fixedExpense: link)) }
+                        }
+                    )) {
+                        Text("None").tag(String?.none)
+                        ForEach(store.fixedExpenses.filter { $0.active || $0.id == t.fixedExpenseId }) { e in Text(e.name).tag(Optional(e.id)) }
+                    } label: {
+                        Label("Pays fixed expense", systemImage: "pin")
+                    }
+                }
             } footer: {
                 Text("A rule puts future transactions like this one in a category automatically.")
             }

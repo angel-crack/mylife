@@ -39,6 +39,8 @@ class TransactionPatch(BaseModel):
     occurredAt: datetime | None = None
     # Only for entries made by hand (cash): what it was.
     description: str | None = Field(default=None, min_length=1, max_length=120)
+    # Pays this fixed expense (null unlinks).
+    fixedExpenseId: str | None = None
 
 
 class TransactionOut(BaseModel):
@@ -64,6 +66,8 @@ class TransactionOut(BaseModel):
     categoryId: str | None = None
     ruleId: str | None = None
     categorySource: str | None = None  # "rule" or "manual"
+    # The fixed expense this transaction pays (set by a rule or by hand).
+    fixedExpenseId: str | None = None
     # Possible duplicates share a dupGroup while dupStatus is "suspected".
     dupGroup: str | None = None
     dupStatus: str | None = None
@@ -310,6 +314,14 @@ async def update_transaction(transaction_id: str, patch: TransactionPatch, princ
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unknown category")
             update["$set"].update(categoryId=category_id, categorySource="manual")
             update["$unset"] = {"ruleId": ""}
+    if "fixedExpenseId" in changes:
+        fixed_id = changes.pop("fixedExpenseId")
+        if fixed_id is None:
+            update.setdefault("$unset", {})["fixedExpenseId"] = ""
+        else:
+            if await db.fixedExpenses.count_documents({"_id": fixed_id, "ownerSub": principal.sub}, limit=1) == 0:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unknown fixed expense")
+            update["$set"]["fixedExpenseId"] = fixed_id
     for key in ("amountMinor", "direction", "occurredAt"):
         if changes.get(key) is None:
             changes.pop(key, None)  # these can be set, not cleared

@@ -15,25 +15,10 @@ struct MoneyFilterBar: View {
     var showsDirection = true
 
     @State private var editing = false
-    @State private var customRange = false
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: AppSpacing.sm) {
-                Menu {
-                    ForEach(MoneyPeriod.presets, id: \.self) { period in
-                        Button {
-                            filter.period = period
-                        } label: {
-                            if filter.period == period { Label(period.label, systemImage: "checkmark") } else { Text(period.label) }
-                        }
-                    }
-                    Divider()
-                    Button("Custom Dates…") { customRange = true }
-                } label: {
-                    chip(filter.period.label, systemImage: "calendar", active: true)
-                }
-
                 Button { editing = true } label: {
                     chip(filter.activeCount > 0 ? "Filters · \(filter.activeCount)" : "Filters",
                          systemImage: "line.3.horizontal.decrease.circle", active: filter.activeCount > 0)
@@ -49,10 +34,6 @@ struct MoneyFilterBar: View {
         .sheet(isPresented: $editing) {
             NavigationStack { MoneyFilterSheet(filter: $filter, showsDirection: showsDirection) }
                 .environment(store)
-        }
-        .sheet(isPresented: $customRange) {
-            NavigationStack { CustomRangeSheet(period: $filter.period) }
-                .presentationDetents([.medium])
         }
     }
 
@@ -206,7 +187,7 @@ struct MoneyFilterSheet: View {
     }
 }
 
-private struct CustomRangeSheet: View {
+struct CustomRangeSheet: View {
     @Binding var period: MoneyPeriod
     @Environment(\.dismiss) private var dismiss
     @State private var from = Calendar.current.date(byAdding: .month, value: -1, to: Date())!

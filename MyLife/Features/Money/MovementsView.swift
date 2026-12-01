@@ -28,6 +28,10 @@ struct MovementsView: View {
                 .listRowSeparator(.hidden)
             }
 
+            if let budget = filter.period.budgetPeriod, !store.fixedExpenses.isEmpty {
+                Section { FixedExpensesCard(period: budget) }
+            }
+
             Section {
                 MoneyFilterBar(filter: $filter)
                     .listRowInsets(EdgeInsets())
@@ -81,7 +85,7 @@ struct MovementsView: View {
                     }
                 }
                 if store.needsReviewCount > 0 {
-                    Button { filter.onlyNeedsReview = true; filter.period = .all } label: {
+                    Button { filter.onlyNeedsReview = true } label: {
                         Label("\(store.needsReviewCount) need an amount or review", systemImage: "exclamationmark.bubble.fill")
                             .foregroundStyle(AppColors.warning)
                     }

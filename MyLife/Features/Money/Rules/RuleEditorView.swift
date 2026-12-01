@@ -18,6 +18,7 @@ struct RuleEditorView: View {
     @State private var categoryId: String?
     @State private var merchantAlias: String
     @State private var exclude: Bool
+    @State private var fixedExpenseId: String?
     @State private var applyToExisting = true
     @State private var preview: RulePreview?
     @State private var isSaving = false
@@ -30,6 +31,7 @@ struct RuleEditorView: View {
         _categoryId = State(initialValue: rule.categoryId)
         _merchantAlias = State(initialValue: rule.merchantAlias ?? "")
         _exclude = State(initialValue: rule.excluded ?? false)
+        _fixedExpenseId = State(initialValue: rule.fixedExpenseId)
     }
 
     /// A new rule suggested from a transaction.
@@ -117,6 +119,12 @@ struct RuleEditorView: View {
                 }
                 TextField("Rename merchant to (optional)", text: $merchantAlias)
                 Toggle("Exclude from totals", isOn: $exclude)
+                if !store.fixedExpenses.isEmpty {
+                    Picker("Pays fixed expense", selection: $fixedExpenseId) {
+                        Text("None").tag(String?.none)
+                        ForEach(store.fixedExpenses.filter(\.active)) { e in Text(e.name).tag(Optional(e.id)) }
+                    }
+                }
             }
 
             Section {
@@ -177,6 +185,7 @@ struct RuleEditorView: View {
             conditions: validConditions,
             merchantAlias: alias.isEmpty ? nil : alias,
             excluded: exclude ? true : nil,
+            fixedExpenseId: fixedExpenseId,
             applyToExisting: applyToExisting
         )
         if let saved = await store.saveRule(id: rule?.id, draft) {

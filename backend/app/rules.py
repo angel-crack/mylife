@@ -87,6 +87,9 @@ def rule_changes(rule: dict) -> dict:
         changes["merchantAlias"] = rule["merchantAlias"]
     if rule.get("excluded") is not None:
         changes["excluded"] = rule["excluded"]
+    if rule.get("fixedExpenseId"):
+        # The rule pays a fixed expense: the period it falls in counts it as paid.
+        changes["fixedExpenseId"] = rule["fixedExpenseId"]
     return changes
 
 

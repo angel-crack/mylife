@@ -34,6 +34,7 @@ struct RemoteTransaction: Codable, Identifiable, Hashable {
     let categorySource: String?
     let dupGroup: String?
     let dupStatus: String?
+    let fixedExpenseId: String?
     let note: String?
     let excluded: Bool
     let createdAt: Date
@@ -151,6 +152,7 @@ struct RemoteRule: Codable, Identifiable, Hashable {
     let conditions: [RuleCondition]
     let merchantAlias: String?
     let excluded: Bool?
+    let fixedExpenseId: String?
     let priority: Int
     let applied: Int?
 
@@ -165,7 +167,47 @@ struct RuleDraft: Encodable {
     var conditions: [RuleCondition]
     var merchantAlias: String?
     var excluded: Bool?
+    var fixedExpenseId: String?
     var applyToExisting: Bool
+}
+
+/// How budget periods are cut: `startDay` of each month, plus single cuts moved
+/// by hand (`overrides["2026-12"] = "2026-11-28"`).
+struct MoneySettings: Codable, Equatable {
+    var startDay: Int = 1
+    var overrides: [String: String] = [:]
+}
+
+/// Something paid every period (rent, internet…).
+struct FixedExpense: Codable, Identifiable, Hashable {
+    let id: String
+    var name: String
+    var amountMinor: Int
+    var categoryId: String?
+    var dueDay: Int?
+    var active: Bool
+
+    var amount: Decimal { Decimal(amountMinor) / 100 }
+}
+
+struct FixedExpenseDraft: Encodable {
+    var name: String
+    var amountMinor: Int
+    var categoryId: String?
+    var dueDay: Int?
+    var active: Bool
+
+    enum CodingKeys: String, CodingKey { case name, amountMinor, categoryId, dueDay, active }
+
+    /// Always sends categoryId/dueDay (null clears them when editing).
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(amountMinor, forKey: .amountMinor)
+        try c.encode(categoryId, forKey: .categoryId)
+        try c.encode(dueDay, forKey: .dueDay)
+        try c.encode(active, forKey: .active)
+    }
 }
 
 struct DuplicateGroup: Codable, Identifiable, Hashable {
@@ -212,6 +254,8 @@ struct TransactionEdit {
     var occurredAt: Date?
     /// Only for entries made by hand.
     var description: String?
+    /// Link to a fixed expense (.set) or unlink (.clear).
+    var fixedExpense: Category?
 
     var json: [String: Any] {
         var out: [String: Any] = [:]
@@ -227,6 +271,11 @@ struct TransactionEdit {
         if let direction { out["direction"] = direction }
         if let occurredAt { out["occurredAt"] = occurredAt.ISO8601Format() }
         if let description { out["description"] = description }
+        switch fixedExpense {
+        case .set(let id): out["fixedExpenseId"] = id
+        case .clear: out["fixedExpenseId"] = NSNull()
+        case nil: break
+        }
         return out
     }
 }
@@ -350,6 +399,30 @@ final class MyLifeAPI {
         let body: [String: Any] = ["keepId": keepId ?? NSNull()]
         let out: Out = try await send("POST", "v1/transactions/duplicates/\(group)/resolve", body: try JSONSerialization.data(withJSONObject: body))
         return out.removed
+    }
+
+    // MARK: Money settings & fixed expenses
+
+    func moneySettings() async throws -> MoneySettings {
+        try await send("GET", "v1/money/settings")
+    }
+
+    func saveMoneySettings(_ settings: MoneySettings) async throws -> MoneySettings {
+        try await send("PUT", "v1/money/settings", body: try Self.encoder.encode(settings))
+    }
+
+    func fixedExpenses() async throws -> [FixedExpense] {
+        try await send("GET", "v1/fixed-expenses")
+    }
+
+    func saveFixedExpense(id: String?, _ draft: FixedExpenseDraft) async throws -> FixedExpense {
+        let body = try Self.encoder.encode(draft)
+        if let id { return try await send("PATCH", "v1/fixed-expenses/\(id)", body: body) }
+        return try await send("POST", "v1/fixed-expenses", body: body)
+    }
+
+    func deleteFixedExpense(id: String) async throws {
+        try await sendNoContent("DELETE", "v1/fixed-expenses/\(id)")
     }
 
     // MARK: Categories

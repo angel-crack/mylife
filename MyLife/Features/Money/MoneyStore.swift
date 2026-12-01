@@ -41,6 +41,8 @@ final class MoneyStore {
     private(set) var categories: [RemoteCategory] = []
     private(set) var rules: [RemoteRule] = []
     private(set) var duplicateGroups: [DuplicateGroup] = []
+    private(set) var settings = MoneySettings()
+    private(set) var fixedExpenses: [FixedExpense] = []
     /// The last delete or merge, offered for undo for a few seconds.
     private(set) var lastRemoval: Removal?
     private(set) var isLoading = false
@@ -124,7 +126,10 @@ final class MoneyStore {
             async let cats = api.categories()
             async let rls = api.rules()
             async let dups = api.duplicates()
+            async let sets = api.moneySettings()
+            async let fixed = api.fixedExpenses()
             (transactions, categories, rules, duplicateGroups) = try await (txs, cats, rls, dups)
+            (settings, fixedExpenses) = try await (sets, fixed)
             errorMessage = nil
             if let eventRepository {
                 _ = try? TransactionEventRecorder.record(transactions, in: eventRepository)
@@ -257,6 +262,62 @@ final class MoneyStore {
     func duplicateGroup(for transaction: RemoteTransaction) -> DuplicateGroup? {
         guard let group = transaction.dupGroup else { return nil }
         return duplicateGroups.first { $0.group == group }
+    }
+
+    // MARK: Periods
+
+    var budgetCalendar: BudgetCalendar { BudgetCalendar(settings: settings, calendar: calendar) }
+
+    var currentPeriod: BudgetPeriod { budgetCalendar.period(containing: Date()) }
+
+    @discardableResult
+    func saveSettings(_ new: MoneySettings) async -> Bool {
+        let previous = settings
+        settings = new  // update right away; the timeline editor drags live
+        let ok = await run { settings = try await api.saveMoneySettings(new) }
+        if !ok { settings = previous }
+        return ok
+    }
+
+    // MARK: Fixed expenses
+
+    struct FixedStatus: Identifiable {
+        let expense: FixedExpense
+        let payments: [RemoteTransaction]
+        var id: String { expense.id }
+        var isPaid: Bool { !payments.isEmpty }
+        var paidAmount: Decimal { payments.reduce(0) { $0 + ($1.amount ?? 0) } }
+    }
+
+    /// Each active fixed expense with the transactions that paid it in `period`.
+    func fixedStatus(in period: BudgetPeriod) -> [FixedStatus] {
+        fixedExpenses.filter(\.active).map { expense in
+            FixedStatus(expense: expense, payments: transactions.filter {
+                $0.fixedExpenseId == expense.id && $0.date >= period.start && $0.date < period.end
+            })
+        }
+        .sorted { ($0.isPaid ? 1 : 0, $0.expense.dueDay ?? 32) < ($1.isPaid ? 1 : 0, $1.expense.dueDay ?? 32) }
+    }
+
+    func fixedExpense(id: String?) -> FixedExpense? {
+        guard let id else { return nil }
+        return fixedExpenses.first { $0.id == id }
+    }
+
+    func saveFixedExpense(id: String?, _ draft: FixedExpenseDraft) async -> Bool {
+        await run {
+            let saved = try await api.saveFixedExpense(id: id, draft)
+            fixedExpenses.removeAll { $0.id == saved.id }
+            fixedExpenses.append(saved)
+            fixedExpenses.sort { ($0.dueDay ?? 32, $0.name) < ($1.dueDay ?? 32, $1.name) }
+        }
+    }
+
+    func deleteFixedExpense(_ expense: FixedExpense) async {
+        await run {
+            try await api.deleteFixedExpense(id: expense.id)
+            await load()  // rules and transactions were unlinked on the server
+        }
     }
 
     // MARK: Categories

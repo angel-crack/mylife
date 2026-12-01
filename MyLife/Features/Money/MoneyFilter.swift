@@ -9,13 +9,22 @@
 import Foundation
 
 enum MoneyPeriod: Hashable {
+    /// A budget period from Money Settings (the default view).
+    case budget(BudgetPeriod)
     case thisMonth, lastMonth, last30Days, last3Months, thisYear, all
     case custom(from: Date, to: Date)
 
-    static let presets: [MoneyPeriod] = [.thisMonth, .lastMonth, .last30Days, .last3Months, .thisYear, .all]
+    /// Free ranges offered next to the budget periods.
+    static let presets: [MoneyPeriod] = [.last30Days, .last3Months, .thisYear, .all]
+
+    var budgetPeriod: BudgetPeriod? {
+        if case .budget(let p) = self { return p }
+        return nil
+    }
 
     var label: String {
         switch self {
+        case .budget(let p): p.title()
         case .thisMonth: "This month"
         case .lastMonth: "Last month"
         case .last30Days: "Last 30 days"
@@ -33,6 +42,7 @@ enum MoneyPeriod: Hashable {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
         let monthStart = calendar.dateInterval(of: .month, for: now)!.start
         switch self {
+        case .budget(let p): return (p.start, p.end)
         case .thisMonth: return (monthStart, tomorrow)
         case .lastMonth: return (calendar.date(byAdding: .month, value: -1, to: monthStart)!, monthStart)
         case .last30Days: return (calendar.date(byAdding: .day, value: -29, to: today)!, tomorrow)

@@ -34,6 +34,8 @@ class RuleIn(BaseModel):
     conditions: list[Condition] = Field(min_length=1, max_length=5)
     merchantAlias: str | None = Field(default=None, max_length=120)
     excluded: bool | None = None
+    # Transactions this rule catches pay this fixed expense.
+    fixedExpenseId: str | None = None
     # Also categorize matching transactions already stored (hand-picked categories are kept).
     applyToExisting: bool = False
 
@@ -44,6 +46,8 @@ class RulePatch(BaseModel):
     conditions: list[Condition] | None = Field(default=None, min_length=1, max_length=5)
     merchantAlias: str | None = Field(default=None, max_length=120)
     excluded: bool | None = None
+    # Transactions this rule catches pay this fixed expense.
+    fixedExpenseId: str | None = None
     applyToExisting: bool = False
 
 
@@ -54,6 +58,7 @@ class RuleOut(BaseModel):
     conditions: list[Condition]
     merchantAlias: str | None = None
     excluded: bool | None = None
+    fixedExpenseId: str | None = None
     priority: int
     createdAt: datetime
     applied: int | None = None  # how many stored transactions were updated by this request
@@ -71,9 +76,14 @@ class PreviewOut(BaseModel):
 def _out(doc: dict, applied: int | None = None) -> RuleOut:
     return RuleOut(
         id=doc["_id"], name=doc.get("name"), categoryId=doc["categoryId"], conditions=doc["conditions"],
-        merchantAlias=doc.get("merchantAlias"), excluded=doc.get("excluded"), priority=doc["priority"],
+        merchantAlias=doc.get("merchantAlias"), excluded=doc.get("excluded"), fixedExpenseId=doc.get("fixedExpenseId"), priority=doc["priority"],
         createdAt=doc["createdAt"], applied=applied,
     )
+
+
+async def _check_fixed(request: Request, owner_sub: str, fixed_id: str | None) -> None:
+    if fixed_id and await request.app.state.db.fixedExpenses.count_documents({"_id": fixed_id, "ownerSub": owner_sub}, limit=1) == 0:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unknown fixed expense")
 
 
 async def _check_category(request: Request, owner_sub: str, category_id: str) -> None:
@@ -97,6 +107,7 @@ async def preview(data: PreviewIn, principal: CurrentPrincipal, request: Request
 async def create_rule(data: RuleIn, principal: CurrentPrincipal, request: Request) -> RuleOut:
     db = request.app.state.db
     await _check_category(request, principal.sub, data.categoryId)
+    await _check_fixed(request, principal.sub, data.fixedExpenseId)
     # New rules go on top: they are usually more specific than older ones.
     top = await db.rules.find_one({"ownerSub": principal.sub}, sort=[("priority", 1)])
     now = datetime.now(UTC)
@@ -108,6 +119,7 @@ async def create_rule(data: RuleIn, principal: CurrentPrincipal, request: Reques
         "conditions": [c.model_dump() for c in data.conditions],
         "merchantAlias": data.merchantAlias or None,
         "excluded": data.excluded,
+        "fixedExpenseId": data.fixedExpenseId,
         "priority": (top["priority"] - 1) if top else 0,
         "createdAt": now,
         "updatedAt": now,
@@ -123,6 +135,8 @@ async def update_rule(rule_id: str, patch: RulePatch, principal: CurrentPrincipa
     changes = patch.model_dump(exclude_unset=True, exclude={"applyToExisting"})
     if "categoryId" in changes:
         await _check_category(request, principal.sub, changes["categoryId"])
+    if "fixedExpenseId" in changes:
+        await _check_fixed(request, principal.sub, changes["fixedExpenseId"])
     if "conditions" in changes:
         changes["conditions"] = [c.model_dump() for c in patch.conditions or []]
     doc = await db.rules.find_one_and_update(

@@ -12,6 +12,9 @@ struct MoneyView: View {
     @State private var addingCash = false
     @State private var movementsFilter = MoneyFilter()
     @State private var categoryFilter = MoneyFilter(newestFirst: false)  // chronological inside each category
+    /// The master period, shared by both tabs (budget period by default).
+    @State private var period: MoneyPeriod = .thisMonth
+    @State private var periodReady = false
 
     enum Tab: Hashable { case movements, byCategory }
 
@@ -24,6 +27,7 @@ struct MoneyView: View {
             Group {
                 if auth.state == .signedIn {
                     VStack(spacing: 0) {
+                        MoneyPeriodBar(period: $period)
                         Picker("View", selection: $tab) {
                             Text("Movements").tag(Tab.movements)
                             Text("By Category").tag(Tab.byCategory)
@@ -63,6 +67,13 @@ struct MoneyView: View {
                             NavigationLink { DuplicatesView() } label: {
                                 Label(store.duplicateGroups.isEmpty ? "Duplicates" : "Duplicates (\(store.duplicateGroups.count))", systemImage: "link")
                             }
+                            Divider()
+                            NavigationLink { FixedExpensesView(period: period.budgetPeriod ?? store.currentPeriod) } label: {
+                                Label("Fixed Expenses", systemImage: "pin")
+                            }
+                            NavigationLink { MoneySettingsView() } label: {
+                                Label("Money Settings", systemImage: "gearshape")
+                            }
                         } label: {
                             Image(systemName: "slider.horizontal.3")
                         }
@@ -77,7 +88,23 @@ struct MoneyView: View {
         }
         .environment(store)
         .task(id: auth.state) {
-            if auth.state == .signedIn { await store.load() }
+            if auth.state == .signedIn {
+                await store.load()
+                if !periodReady {
+                    period = .budget(store.currentPeriod)
+                    periodReady = true
+                }
+            }
+        }
+        .onChange(of: period, initial: true) { _, new in
+            movementsFilter.period = new
+            categoryFilter.period = new
+        }
+        .onChange(of: store.settings) { _, _ in
+            // Cuts or start day changed: show the period that now covers the one on screen.
+            if let p = period.budgetPeriod {
+                period = .budget(store.budgetCalendar.period(containing: p.start.addingTimeInterval(3 * 86_400)))
+            }
         }
     }
 }
