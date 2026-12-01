@@ -370,7 +370,9 @@ final class MyLifeAPI {
             let receivedAt: Date
         }
         let data = try Self.encoder.encode(Payload(source: source, body: body, sender: sender, receivedAt: receivedAt))
-        return try await send("POST", "v1/transactions/ingest", body: data)
+        // Short timeout: Shortcuts gives an automation little time, and a slow or
+        // down server should leave room to keep the message on the phone instead.
+        return try await send("POST", "v1/transactions/ingest", body: data, timeout: 10)
     }
 
     func transactions(from: Date? = nil, limit: Int = 500) async throws -> [RemoteTransaction] {
@@ -531,8 +533,8 @@ final class MyLifeAPI {
 
     // MARK: Plumbing
 
-    private func send<T: Decodable>(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil) async throws -> T {
-        let data = try await perform(method, path, query: query, body: body)
+    private func send<T: Decodable>(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, timeout: TimeInterval = 20) async throws -> T {
+        let data = try await perform(method, path, query: query, body: body, timeout: timeout)
         return try Self.decoder.decode(T.self, from: data)
     }
 
@@ -541,12 +543,12 @@ final class MyLifeAPI {
     }
 
     /// Sends an authorized request and returns the body of a 2xx answer (retries once after a 401).
-    private func perform(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, retried: Bool = false) async throws -> Data {
+    private func perform(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, timeout: TimeInterval = 20, retried: Bool = false) async throws -> Data {
         var url = AppConfig.apiBase.appending(path: path)
         if !query.isEmpty { url.append(queryItems: query) }
         var req = URLRequest(url: url)
         req.httpMethod = method
-        req.timeoutInterval = 20
+        req.timeoutInterval = timeout
         req.setValue("Bearer \(try await auth.validAccessToken())", forHTTPHeaderField: "Authorization")
         if let body {
             req.httpBody = body
@@ -556,7 +558,7 @@ final class MyLifeAPI {
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401, !retried {
             auth.invalidateAccessToken()
-            return try await perform(method, path, query: query, body: body, retried: true)
+            return try await perform(method, path, query: query, body: body, timeout: timeout, retried: true)
         }
         guard (200..<300).contains(status) else {
             let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["detail"] as? String

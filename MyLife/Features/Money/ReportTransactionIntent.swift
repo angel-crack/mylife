@@ -48,12 +48,25 @@ struct ReportTransactionIntent: AppIntent {
         let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw ReportError.empty }
         let source: TransactionSource = channel == .email ? .email : .sms
-        let result = try await MyLifeAPI.shared.ingest(body: text, source: source, sender: sender)
-        if let transaction = result.transaction {
-            _ = try? TransactionEventRecorder.record([transaction], in: eventRepository)
+        let receivedAt = Date()
+        let pending = PendingReports.shared
+        // Anything kept from an earlier outage goes first (oldest first).
+        await pending.flush(eventRepository: eventRepository)
+        do {
+            let result = try await MyLifeAPI.shared.ingest(body: text, source: source, sender: sender, receivedAt: receivedAt)
+            if let transaction = result.transaction {
+                _ = try? TransactionEventRecorder.record([transaction], in: eventRepository)
+            }
+            let summary = result.summary
+            return .result(value: summary, dialog: IntentDialog(stringLiteral: summary))
+        } catch let error where PendingReports.isRetryable(error) || error is AuthError {
+            // Server unreachable or signed out: keep it on the phone, send it later.
+            pending.enqueue(body: text, source: source, sender: sender, receivedAt: receivedAt, error: error)
+            let note = error is AuthError
+                ? "Saved on this iPhone. Open MyLife and sign in to send it."
+                : "MyLife's server didn't answer. Saved on this iPhone; it will be sent automatically."
+            return .result(value: note, dialog: IntentDialog(stringLiteral: note))
         }
-        let summary = result.summary
-        return .result(value: summary, dialog: IntentDialog(stringLiteral: summary))
     }
 
     enum ReportError: LocalizedError {

@@ -125,6 +125,8 @@ final class MoneyStore {
     func load() async {
         isLoading = true
         defer { isLoading = false }
+        // Messages kept on the phone during an outage go in before reloading.
+        await PendingReports.shared.flush(eventRepository: eventRepository)
         do {
             async let txs = api.transactions(from: loadedFrom, limit: 5000)
             async let cats = api.categories()
@@ -354,12 +356,19 @@ final class MoneyStore {
 
     // MARK: Fixed expenses
 
+    /// A fixed expense in one period: every linked movement adds up against its
+    /// budget (one rent payment, or several fill-ups toward a fuel budget).
     struct FixedStatus: Identifiable {
         let expense: FixedExpense
         let payments: [RemoteTransaction]
         var id: String { expense.id }
-        var isPaid: Bool { !payments.isEmpty }
-        var paidAmount: Decimal { payments.reduce(0) { $0 + ($1.amount ?? 0) } }
+        var spent: Decimal { payments.filter { !$0.excluded }.reduce(0) { $0 + ($1.amount ?? 0) } }
+        var remaining: Decimal { max(expense.amount - spent, 0) }
+        var progress: Double { expense.amount > 0 ? NSDecimalNumber(decimal: spent / expense.amount).doubleValue : 0 }
+        /// Reached its budget (rent paid, fuel budget used up).
+        var isComplete: Bool { spent >= expense.amount }
+        var isOver: Bool { spent > expense.amount }
+        var overBy: Decimal { max(spent - expense.amount, 0) }
     }
 
     /// Each active fixed expense with the transactions that paid it in `period`.
@@ -369,7 +378,12 @@ final class MoneyStore {
                 $0.fixedExpenseId == expense.id && $0.date >= period.start && $0.date < period.end
             })
         }
-        .sorted { ($0.isPaid ? 1 : 0, $0.expense.dueDay ?? 32) < ($1.isPaid ? 1 : 0, $1.expense.dueDay ?? 32) }
+        .sorted { ($0.isComplete ? 1 : 0, $0.expense.dueDay ?? 32) < ($1.isComplete ? 1 : 0, $1.expense.dueDay ?? 32) }
+    }
+
+    /// Rules that send their movements to this fixed expense.
+    func rules(paying expense: FixedExpense) -> [RemoteRule] {
+        rules.filter { $0.fixedExpenseId == expense.id }
     }
 
     func fixedExpense(id: String?) -> FixedExpense? {

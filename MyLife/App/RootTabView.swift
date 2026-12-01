@@ -40,7 +40,12 @@ struct RootTabView: View {
         .environment(tabSelection)
         // Automatic habits catch up whenever the app comes to the foreground.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await AutoHabitEngine.shared.sync() } }
+            if phase == .active {
+                Task {
+                    await PendingReports.shared.flush(eventRepository: eventRepository)
+                    await AutoHabitEngine.shared.sync()
+                }
+            }
         }
         .preferredColorScheme(AppearanceMode(rawValue: appearanceModeRaw)?.colorScheme)
     }

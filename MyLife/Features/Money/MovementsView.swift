@@ -76,8 +76,15 @@ struct MovementsView: View {
 
     @ViewBuilder
     private var hints: some View {
-        if !store.duplicateGroups.isEmpty || store.needsReviewCount > 0 || store.uncategorizedCount > 0 {
+        let waiting = PendingReports.shared.items.count
+        if waiting > 0 || !store.duplicateGroups.isEmpty || store.needsReviewCount > 0 || store.uncategorizedCount > 0 {
             Section {
+                if waiting > 0 {
+                    NavigationLink { PendingReportsView() } label: {
+                        Label("\(waiting) message\(waiting == 1 ? "" : "s") waiting to be sent", systemImage: "icloud.slash")
+                            .foregroundStyle(AppColors.warning)
+                    }
+                }
                 if !store.duplicateGroups.isEmpty {
                     NavigationLink { DuplicatesView() } label: {
                         Label("\(store.duplicateGroups.count) possible duplicate\(store.duplicateGroups.count == 1 ? "" : "s") to review", systemImage: "link")

@@ -17,19 +17,26 @@ struct FixedExpensesCard: View {
     var body: some View {
         let status = store.fixedStatus(in: period)
         if !status.isEmpty {
-            let paid = status.filter(\.isPaid)
-            let pending = status.filter { !$0.isPaid }.reduce(Decimal(0)) { $0 + $1.expense.amount }
+            let complete = status.filter(\.isComplete).count
+            let budget = status.reduce(Decimal(0)) { $0 + $1.expense.amount }
+            let spent = status.reduce(Decimal(0)) { $0 + $1.spent }
+            let remaining = status.reduce(Decimal(0)) { $0 + $1.remaining }
+            let over = status.filter(\.isOver).count
             NavigationLink { FixedExpensesView(period: period) } label: {
                 HStack(spacing: AppSpacing.md) {
-                    ProgressRing(progress: Double(paid.count) / Double(status.count), tint: .mint, lineWidth: 4)
+                    ProgressRing(progress: budget > 0 ? NSDecimalNumber(decimal: spent / budget).doubleValue : 0,
+                                 tint: over > 0 ? AppColors.negative : .mint, lineWidth: 4)
                         .frame(width: 34, height: 34)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Fixed expenses · \(paid.count) of \(status.count) paid")
+                        Text("Fixed expenses · \(complete) of \(status.count) complete")
                             .font(AppTypography.subheadline.weight(.semibold))
                             .foregroundStyle(AppColors.primaryText)
-                        Text(pending > 0 ? "\(MoneyStore.format(pending, currency: "COP")) still to pay" : "All paid this period")
+                        Text(remaining > 0 ? "\(MoneyStore.format(remaining, currency: "COP")) left of \(MoneyStore.format(budget, currency: "COP"))" : "All complete")
                             .font(AppTypography.caption)
-                            .foregroundStyle(pending > 0 ? AppColors.warning : AppColors.positive)
+                            .foregroundStyle(remaining > 0 ? AppColors.warning : AppColors.positive)
+                        if over > 0 {
+                            Text("\(over) over budget").font(AppTypography.caption).foregroundStyle(AppColors.negative)
+                        }
                     }
                 }
             }
@@ -49,9 +56,10 @@ struct FixedExpensesView: View {
         List {
             Section {
                 let total = status.reduce(Decimal(0)) { $0 + $1.expense.amount }
-                let paid = status.filter(\.isPaid).reduce(Decimal(0)) { $0 + $1.paidAmount }
+                let spent = status.reduce(Decimal(0)) { $0 + $1.spent }
                 LabeledContent("Budgeted", value: MoneyStore.format(total, currency: "COP"))
-                LabeledContent("Paid", value: MoneyStore.format(paid, currency: "COP"))
+                LabeledContent("Spent", value: MoneyStore.format(spent, currency: "COP"))
+                LabeledContent("Left", value: MoneyStore.format(status.reduce(Decimal(0)) { $0 + $1.remaining }, currency: "COP"))
             } header: {
                 Text("\(period.title()) · \(period.rangeText())")
             }
@@ -67,8 +75,8 @@ struct FixedExpensesView: View {
             ForEach(status) { item in
                 Section {
                     Button { editing = item.expense } label: { row(item) }
-                    if item.isPaid {
-                        ForEach(item.payments) { t in
+                    ForEach(item.payments.sorted { $0.date < $1.date }) { t in
+                        NavigationLink { TransactionDetailView(transactionId: t.id) } label: {
                             HStack {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(AppColors.positive)
                                 VStack(alignment: .leading, spacing: 2) {
@@ -78,12 +86,20 @@ struct FixedExpensesView: View {
                                 Spacer()
                                 Text(t.amountText ?? "").font(AppTypography.subheadline.monospacedDigit())
                             }
-                            .swipeActions {
-                                Button("Unlink") { Task { await store.update(t, TransactionEdit(fixedExpense: .clear)) } }.tint(.orange)
-                            }
                         }
-                    } else {
-                        Button { linking = item.expense } label: { Label("Link a payment…", systemImage: "link") }
+                        .swipeActions {
+                            Button("Unlink") { Task { await store.update(t, TransactionEdit(fixedExpense: .clear)) } }.tint(.orange)
+                        }
+                    }
+                    Button { linking = item.expense } label: {
+                        Label(item.payments.isEmpty ? "Link a payment…" : "Link another payment…", systemImage: "link")
+                    }
+                    let rules = store.rules(paying: item.expense)
+                    if !rules.isEmpty {
+                        Label("\(rules.count) rule\(rules.count == 1 ? "" : "s") add here: \(rules.map(\.summary).joined(separator: "; "))", systemImage: "wand.and.stars")
+                            .font(AppTypography.caption)
+                            .foregroundStyle(AppColors.secondaryText)
+                            .lineLimit(3)
                     }
                 }
             }
@@ -97,29 +113,42 @@ struct FixedExpensesView: View {
     }
 
     private func row(_ item: MoneyStore.FixedStatus) -> some View {
-        HStack(spacing: AppSpacing.md) {
-            if let category = store.category(id: item.expense.categoryId) {
-                CategoryBadge(category)
-            } else {
-                CategoryBadge(icon: "pin.fill", tint: .mint)
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            HStack(spacing: AppSpacing.md) {
+                if let category = store.category(id: item.expense.categoryId) {
+                    CategoryBadge(category)
+                } else {
+                    CategoryBadge(icon: "pin.fill", tint: .mint)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.expense.name).font(AppTypography.headline).foregroundStyle(AppColors.primaryText)
+                    Text(statusText(item))
+                        .font(AppTypography.caption)
+                        .foregroundStyle(item.isOver ? AppColors.negative : (item.isComplete ? AppColors.positive : AppColors.secondaryText))
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(MoneyStore.format(item.spent, currency: "COP"))
+                        .font(AppTypography.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(AppColors.primaryText)
+                    Text("of \(MoneyStore.format(item.expense.amount, currency: "COP"))")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(AppColors.secondaryText)
+                }
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.expense.name).font(AppTypography.headline).foregroundStyle(AppColors.primaryText)
-                Text(dueText(item))
-                    .font(AppTypography.caption)
-                    .foregroundStyle(item.isPaid ? AppColors.positive : AppColors.secondaryText)
-            }
-            Spacer()
-            Text(MoneyStore.format(item.expense.amount, currency: "COP"))
-                .font(AppTypography.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(AppColors.primaryText)
+            ProgressView(value: min(item.progress, 1))
+                .tint(item.isOver ? AppColors.negative : (item.isComplete ? AppColors.positive : .mint))
         }
     }
 
-    private func dueText(_ item: MoneyStore.FixedStatus) -> String {
-        if item.isPaid { return "Paid" }
-        guard let day = item.expense.dueDay else { return "Pending" }
-        return "Pending · due around day \(day)"
+    private func statusText(_ item: MoneyStore.FixedStatus) -> String {
+        if item.isOver { return "Over budget by \(MoneyStore.format(item.overBy, currency: "COP"))" }
+        if item.isComplete { return "Complete · \(item.payments.count) payment\(item.payments.count == 1 ? "" : "s")" }
+        var parts: [String] = []
+        parts.append("\(MoneyStore.format(item.remaining, currency: "COP")) left")
+        if !item.payments.isEmpty { parts.append("\(item.payments.count) payment\(item.payments.count == 1 ? "" : "s")") }
+        if item.payments.isEmpty, let day = item.expense.dueDay { parts.append("due around day \(day)") }
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -130,10 +159,17 @@ private struct LinkPaymentView: View {
     let expense: FixedExpense
     let period: BudgetPeriod
 
+    /// What's left of the budget this period (or the whole amount before any payment).
+    private var target: Int {
+        let status = store.fixedStatus(in: period).first { $0.expense.id == expense.id }
+        let left = status.map { NSDecimalNumber(decimal: $0.remaining * 100).intValue } ?? expense.amountMinor
+        return left > 0 ? left : expense.amountMinor
+    }
+
     var body: some View {
         let candidates = store.transactions
             .filter { $0.isOutgoing && $0.amountMinor != nil && $0.date >= period.start && $0.date < period.end && $0.fixedExpenseId == nil }
-            .sorted { abs(($0.amountMinor ?? 0) - expense.amountMinor) < abs(($1.amountMinor ?? 0) - expense.amountMinor) }
+            .sorted { abs(($0.amountMinor ?? 0) - target) < abs(($1.amountMinor ?? 0) - target) }
         List {
             Section {
                 ForEach(candidates.prefix(40)) { t in
@@ -147,10 +183,10 @@ private struct LinkPaymentView: View {
                     }
                 }
             } footer: {
-                Text("Closest to \(MoneyStore.format(expense.amount, currency: "COP")) first. To link future payments automatically, create a rule from one and choose this fixed expense.")
+                Text("Closest to \(MoneyStore.format(Decimal(target) / 100, currency: "COP")) (what's left) first. Each one you link adds up. To link future ones automatically, create a rule from a payment (one per store if needed) and choose this fixed expense.")
             }
         }
-        .navigationTitle("Paid \(expense.name) with…")
+        .navigationTitle("Add to \(expense.name)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
     }
