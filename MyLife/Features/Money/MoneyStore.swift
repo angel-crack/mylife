@@ -44,6 +44,10 @@ final class MoneyStore {
     private(set) var settings = MoneySettings()
     private(set) var fixedExpenses: [FixedExpense] = []
     private(set) var wallets: [Wallet] = []
+    /// Balance updates of every wallet, newest first.
+    private(set) var adjustments: [WalletAdjustment] = []
+    private(set) var people: [Person] = []
+    private(set) var debts: [Debt] = []
     /// The last delete or merge, offered for undo for a few seconds.
     private(set) var lastRemoval: Removal?
     private(set) var isLoading = false
@@ -138,6 +142,12 @@ final class MoneyStore {
             (transactions, categories, rules, duplicateGroups) = try await (txs, cats, rls, dups)
             (settings, fixedExpenses, wallets) = try await (sets, fixed, wals)
             errorMessage = nil
+            // Balances count every movement since each wallet's last check-in: load that far back.
+            if let current = loadedFrom, let oldest = wallets.compactMap(\.balance?.at).min(), oldest < current {
+                loadedFrom = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: oldest))
+                transactions = try await api.transactions(from: loadedFrom, limit: 5000)
+            }
+            await loadLedgerExtras()
             if let eventRepository {
                 _ = try? TransactionEventRecorder.record(transactions, in: eventRepository)
                 try? TransactionEventRecorder.prune(keeping: transactions, since: loadedFrom, in: eventRepository)
@@ -353,8 +363,7 @@ final class MoneyStore {
     func saveWallet(id: String?, _ draft: WalletDraft) async -> Bool {
         await run {
             let saved = try await api.saveWallet(id: id, draft)
-            wallets.removeAll { $0.id == saved.id }
-            wallets.append(saved)
+            replaceWallet(saved)
         }
     }
 
@@ -363,6 +372,100 @@ final class MoneyStore {
             try await api.deleteWallet(id: wallet.id)
             await load()
         }
+    }
+
+    /// Balance updates, people and debts: a failure here shouldn't hide the movements.
+    private func loadLedgerExtras() async {
+        do {
+            async let adj = api.walletAdjustments()
+            async let ppl = api.people()
+            async let dbt = api.debts()
+            (adjustments, people, debts) = try await (adj, ppl, dbt)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: Balances
+
+    func ledgerItem(_ t: RemoteTransaction) -> WalletLedger.Item? {
+        guard let minor = t.amountMinor else { return nil }
+        return WalletLedger.Item(id: t.id, date: t.date, amountMinor: minor, isOutgoing: t.isOutgoing,
+                                 walletId: walletId(for: t), transferWalletId: t.transferWalletId)
+    }
+
+    /// Balance now (credit available, for a card), or nil before the first check-in.
+    func ledger(for wallet: Wallet) -> WalletLedger.State? {
+        guard let b = wallet.balance else { return nil }
+        return WalletLedger.state(walletId: wallet.id, anchorMinor: b.amountMinor, anchorAt: b.at, items: transactions.compactMap(ledgerItem))
+    }
+
+    func cycle(for wallet: Wallet, now: Date = Date()) -> WalletLedger.Cycle? {
+        guard wallet.isCredit, let cutoff = wallet.cutoffDay else { return nil }
+        return WalletLedger.cycle(cutoffDay: cutoff, dueDay: wallet.dueDay, now: now, calendar: calendar)
+    }
+
+    /// Card purchases (minus refunds) between two dates; transfers like paying the card don't count.
+    func cardSpending(_ wallet: Wallet, from: Date, to: Date) -> Decimal {
+        transactions.filter { $0.date >= from && $0.date < to && walletId(for: $0) == wallet.id && $0.transferWalletId == nil }
+            .reduce(Decimal(0)) { $0 + ($1.isOutgoing ? 1 : -1) * ($1.amount ?? 0) }
+    }
+
+    func adjustments(for wallet: Wallet) -> [WalletAdjustment] {
+        adjustments.filter { $0.walletId == wallet.id }
+    }
+
+    /// Interest and fees: how much less credit there was than expected at each update.
+    struct InterestMonth: Identifiable {
+        let month: Date
+        let amount: Decimal
+        var id: Date { month }
+    }
+
+    func interestByMonth(_ wallet: Wallet? = nil) -> [InterestMonth] {
+        let creditIds = Set(wallets.filter(\.isCredit).map(\.id))
+        let charges = adjustments.filter { creditIds.contains($0.walletId) && (wallet == nil || $0.walletId == wallet?.id) && ($0.differenceMinor ?? 0) < 0 }
+        let byMonth = Dictionary(grouping: charges) { calendar.dateInterval(of: .month, for: $0.at)!.start }
+        return byMonth.map { InterestMonth(month: $0.key, amount: -$0.value.reduce(Decimal(0)) { $0 + ($1.difference ?? 0) }) }
+            .sorted { $0.month < $1.month }
+    }
+
+    /// "There's this much now": records how far it was from what the app expected.
+    @discardableResult
+    func checkIn(_ wallet: Wallet, amountMinor: Int) async -> Bool {
+        let expected = ledger(for: wallet)?.currentMinor
+        return await run {
+            let saved = try await api.checkIn(walletId: wallet.id, amountMinor: amountMinor, expectedMinor: expected)
+            replaceWallet(saved)
+            adjustments = try await api.walletAdjustments()
+        }
+    }
+
+    func undoCheckIn(_ adjustment: WalletAdjustment) async {
+        await run {
+            let saved = try await api.undoCheckIn(walletId: adjustment.walletId, adjustmentId: adjustment.id)
+            replaceWallet(saved)
+            adjustments = try await api.walletAdjustments()
+        }
+    }
+
+    private func replaceWallet(_ saved: Wallet) {
+        if let i = wallets.firstIndex(where: { $0.id == saved.id }) { wallets[i] = saved } else { wallets.append(saved) }
+    }
+
+    /// Money out that looks like paying a credit card: paid from another wallet,
+    /// mentions a card, or its amount matches what the card owes.
+    func looksLikeCardPayment(_ t: RemoteTransaction) -> Wallet? {
+        guard t.isOutgoing, t.transferWalletId == nil, t.amountMinor != nil else { return nil }
+        let cards = wallets.filter { $0.isCredit && $0.id != walletId(for: t) }
+        guard !cards.isEmpty else { return nil }
+        let text = [t.merchant, t.body, t.counterpartyAccount].compactMap { $0 }.joined(separator: " ").lowercased()
+        let mentionsCard = ["tarjeta", "tc ", "t.cred", "credito", "crédito", "pago tc", "visa", "mastercard"].contains { text.contains($0) }
+        for card in cards {
+            let lastFours = card.sources.filter { $0.field == .instrumentLast4 }.map { String($0.value.suffix(4)) }
+            if lastFours.contains(where: { text.contains($0) }) { return card }
+        }
+        return mentionsCard && t.kind != "purchase" ? cards.first : nil
     }
 
     // MARK: Fixed expenses
@@ -416,6 +519,121 @@ final class MoneyStore {
             try await api.deleteFixedExpense(id: expense.id)
             await load()  // rules and transactions were unlinked on the server
         }
+    }
+
+    // MARK: People & debts
+
+    func person(id: String?) -> Person? {
+        guard let id else { return nil }
+        return people.first { $0.id == id }
+    }
+
+    func debts(of person: Person) -> [Debt] {
+        debts.filter { $0.personId == person.id }
+    }
+
+    /// What a person owes you minus what you owe them (open debts only).
+    func net(for person: Person) -> Decimal {
+        debts(of: person).reduce(Decimal(0)) { $0 + ($1.direction == .owedToMe ? $1.remaining : -$1.remaining) }
+    }
+
+    var totalOwedToMe: Decimal { debts.filter { $0.direction == .owedToMe }.reduce(0) { $0 + $1.remaining } }
+    var totalIOwe: Decimal { debts.filter { $0.direction == .iOwe }.reduce(0) { $0 + $1.remaining } }
+
+    /// Debts that came from this transaction, and payments it carried.
+    func debts(for t: RemoteTransaction) -> (shares: [Debt], payments: [(debt: Debt, payment: DebtPayment)]) {
+        let shares = debts.filter { $0.transactionId == t.id }
+        let payments = debts.flatMap { d in d.payments.filter { $0.transactionId == t.id }.map { (d, $0) } }
+        return (shares, payments)
+    }
+
+    /// Money in from someone who owes you (or out to someone you owe) whose
+    /// amount matches a debt or everything they owe, not linked yet.
+    func suggestedPayer(for t: RemoteTransaction) -> Person? {
+        guard let minor = t.amountMinor, debts(for: t).payments.isEmpty, debts(for: t).shares.isEmpty else { return nil }
+        let direction: Debt.Direction = t.isOutgoing ? .iOwe : .owedToMe
+        return people.first { p in
+            let open = debts(of: p).filter { $0.direction == direction && !$0.settled }
+            return open.contains { $0.remainingMinor == minor } || (!open.isEmpty && open.reduce(0) { $0 + $1.remainingMinor } == minor)
+        }
+    }
+
+    @discardableResult
+    func savePerson(id: String?, name: String, emoji: String?, color: String) async -> Person? {
+        var saved: Person?
+        await run {
+            let p = try await api.savePerson(id: id, name: name, emoji: emoji, color: color)
+            people.removeAll { $0.id == p.id }
+            people.append(p)
+            people.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            saved = p
+        }
+        return saved
+    }
+
+    func deletePerson(_ person: Person) async {
+        await run {
+            try await api.deletePerson(id: person.id)
+            people.removeAll { $0.id == person.id }
+            debts.removeAll { $0.personId == person.id }
+        }
+    }
+
+    @discardableResult
+    func createDebt(_ draft: DebtDraft) async -> Bool {
+        await run { debts.insert(try await api.createDebt(draft), at: 0) }
+    }
+
+    @discardableResult
+    func split(_ t: RemoteTransaction, direction: Debt.Direction, description: String, shares: [(personId: String, amountMinor: Int)]) async -> Bool {
+        await run { debts.insert(contentsOf: try await api.split(transactionId: t.id, direction: direction, description: description, shares: shares), at: 0) }
+    }
+
+    @discardableResult
+    func updateDebt(_ debt: Debt, description: String, amountMinor: Int, note: String?) async -> Bool {
+        await run { replaceDebt(try await api.updateDebt(id: debt.id, description: description, amountMinor: amountMinor, note: note)) }
+    }
+
+    func deleteDebt(_ debt: Debt) async {
+        await run {
+            try await api.deleteDebt(id: debt.id)
+            debts.removeAll { $0.id == debt.id }
+        }
+    }
+
+    @discardableResult
+    func addPayment(to debt: Debt, amountMinor: Int, transaction: RemoteTransaction?, at: Date, note: String?) async -> Bool {
+        await run {
+            replaceDebt(try await api.addDebtPayment(debtId: debt.id, amountMinor: amountMinor, transactionId: transaction?.id, at: at, note: note))
+            if transaction != nil { try await refreshTransaction(transaction) }
+        }
+    }
+
+    func removePayment(_ payment: DebtPayment, from debt: Debt) async {
+        await run { replaceDebt(try await api.removeDebtPayment(debtId: debt.id, paymentId: payment.id)) }
+    }
+
+    /// Spreads one payment over a person's open debts. Returns what was left over (paid more than owed).
+    func settle(_ person: Person, direction: Debt.Direction, amountMinor: Int, transaction: RemoteTransaction?, at: Date) async -> Int? {
+        var leftover: Int?
+        await run {
+            let result = try await api.settle(personId: person.id, direction: direction, amountMinor: amountMinor, transactionId: transaction?.id, at: at)
+            result.debts.forEach(replaceDebt)
+            leftover = result.leftoverMinor
+            if transaction != nil { try await refreshTransaction(transaction) }
+        }
+        return leftover
+    }
+
+    private func replaceDebt(_ d: Debt) {
+        if let i = debts.firstIndex(where: { $0.id == d.id }) { debts[i] = d } else { debts.insert(d, at: 0) }
+    }
+
+    /// A repayment linked to a transaction leaves it out of income on the server: pick that up.
+    private func refreshTransaction(_ t: RemoteTransaction?) async throws {
+        guard let t, !t.isOutgoing else { return }
+        let fresh = try await api.update(id: t.id, TransactionEdit(excluded: true))
+        replace(fresh)
     }
 
     // MARK: Categories

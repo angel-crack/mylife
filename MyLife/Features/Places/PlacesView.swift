@@ -212,7 +212,7 @@ struct PlaceDetailView: View {
                 } header: {
                     Text("Not counted here")
                 } footer: {
-                    Text("Swipe to count one here again.")
+                    Text("Fixed expenses (rent, bills, gas budget…) aren't counted at places by default. Swipe one to count it here.")
                 }
             }
 
@@ -242,7 +242,9 @@ extension PlaceDetailView {
         return HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(t?.title ?? "Purchase").font(AppTypography.subheadline).lineLimit(1)
-                Text(item.date.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(AppColors.secondaryText)
+                Text("\(item.date.formatted(date: .abbreviated, time: .shortened))\(t?.fixedExpenseId != nil ? " · Fixed expense" : "")")
+                    .font(.caption2)
+                    .foregroundStyle(AppColors.secondaryText)
             }
             Spacer()
             Text(MoneyStore.format(item.amount, currency: "COP")).font(AppTypography.subheadline.monospacedDigit())

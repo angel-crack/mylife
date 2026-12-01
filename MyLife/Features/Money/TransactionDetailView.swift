@@ -20,6 +20,9 @@ struct TransactionDetailView: View {
     @State private var confirmDelete = false
     @State private var cashDescription = ""
     @State private var cashDate = Date()
+    @State private var splitting = false
+    @State private var addingDebt = false
+    @State private var payingPerson: Person?
     @FocusState private var focused: Field?
     @Environment(\.dismiss) private var dismiss
 
@@ -162,6 +165,8 @@ struct TransactionDetailView: View {
                 Text("A rule puts future transactions like this one in a category automatically.")
             }
 
+            if t.amountMinor != nil { linksSection(t) }
+
             Section {
                 if !t.isManual {
                     TextField("Name (shown instead of \(t.merchant ?? "the merchant"))", text: $alias)
@@ -220,6 +225,86 @@ struct TransactionDetailView: View {
         }
         .sheet(isPresented: $creatingRule) {
             NavigationStack { RuleEditorView(from: t, categoryId: t.categoryId) }
+        }
+        .sheet(isPresented: $splitting) { NavigationStack { SplitView(transaction: t) } }
+        .sheet(isPresented: $addingDebt) {
+            NavigationStack { DebtEditor(personId: nil, direction: t.isOutgoing ? .owedToMe : .iOwe, transaction: t) }
+        }
+        .sheet(item: $payingPerson) { p in
+            NavigationStack { PaymentView(target: .person(p, t.isOutgoing ? .iOwe : .owedToMe), transaction: t) }
+        }
+    }
+
+    /// Money moved between your wallets, and debts with people.
+    @ViewBuilder
+    private func linksSection(_ t: RemoteTransaction) -> some View {
+        let own = store.walletId(for: t)
+        let others = store.wallets.filter { $0.id != own }
+        let linked = store.debts(for: t)
+        Section {
+            if t.transferWalletId == nil, let card = store.looksLikeCardPayment(t) {
+                Button {
+                    Task { await store.update(t, TransactionEdit(transferWallet: .set(card.id))) }
+                } label: {
+                    Label("Looks like paying \(card.name). Link it", systemImage: "sparkles")
+                }
+            }
+            if !others.isEmpty {
+                Picker(selection: Binding(
+                    get: { t.transferWalletId },
+                    set: { id in
+                        let link: TransactionEdit.Category = if let id { .set(id) } else { .clear }
+                        Task { await store.update(t, TransactionEdit(transferWallet: link)) }
+                    }
+                )) {
+                    Text("None").tag(String?.none)
+                    ForEach(others) { w in Text(w.name).tag(Optional(w.id)) }
+                } label: {
+                    Label(t.isOutgoing ? "Moves money to" : "Came from", systemImage: "arrow.left.arrow.right")
+                }
+            }
+
+            ForEach(linked.shares) { d in
+                NavigationLink { DebtDetailView(debtId: d.id) } label: {
+                    Label("\(store.person(id: d.personId)?.name ?? "Someone") \(d.direction == .owedToMe ? "owes you" : "is owed") \(cop(d.remaining))\(d.settled ? " · settled" : "")",
+                          systemImage: "person.2")
+                }
+            }
+            ForEach(linked.payments, id: \.payment.id) { item in
+                NavigationLink { DebtDetailView(debtId: item.debt.id) } label: {
+                    Label("Pays \(cop(item.payment.amount)) of “\(item.debt.description)” · \(store.person(id: item.debt.personId)?.name ?? "")",
+                          systemImage: "checkmark.circle")
+                }
+            }
+            if linked.payments.isEmpty, let p = store.suggestedPayer(for: t) {
+                Button { payingPerson = p } label: {
+                    Label(t.isOutgoing ? "Looks like paying \(p.name) back. Link it" : "Looks like \(p.name) paying you back. Link it", systemImage: "sparkles")
+                }
+            }
+            if t.transferWalletId == nil {
+                Menu {
+                    if t.isOutgoing {
+                        Button { splitting = true } label: { Label("Split with People…", systemImage: "person.3") }
+                    }
+                    Button { addingDebt = true } label: {
+                        Label(t.isOutgoing ? "Someone Owes Me Part…" : "I Owe Someone for This…", systemImage: "person.badge.plus")
+                    }
+                    if !store.people.isEmpty {
+                        Menu(t.isOutgoing ? "Payment to…" : "Payment from…") {
+                            ForEach(store.people) { p in Button(p.name) { payingPerson = p } }
+                        }
+                    }
+                } label: {
+                    Label("Debts…", systemImage: "person.2.circle")
+                }
+            }
+        } header: {
+            Text("Wallets & people")
+        } footer: {
+            Text(t.transferWalletId != nil
+                 ? "Moving your own money (like paying a card) isn't counted as spending."
+                 : t.isOutgoing ? "Paying a credit card or withdrawing cash? Set where the money went. Shared it? Split it with people."
+                               : "Someone paying you back? Link it to their debt so it isn't counted as income.")
         }
     }
 

@@ -34,3 +34,50 @@ def test_cash_entry_and_moving_a_transaction(client):
     client.delete(f"/v1/wallets/{other['id']}", headers=ME)
     assert {x["id"]: x.get("walletId") for x in client.get("/v1/transactions", headers=ME).json()}[b["id"]] is None
     assert client.patch(f"/v1/transactions/{b['id']}", json={"walletId": None}, headers=ME).json()["walletId"] is None
+
+
+def test_types_and_credit_fields(client):
+    legacy = wallet(client, "Old", "bank")
+    assert legacy["kind"] == "debit"
+    card = client.post("/v1/wallets", json={"name": "Visa", "kind": "credit", "creditLimitMinor": 1_000_000_00, "cutoffDay": 15, "dueDay": 30}, headers=ME).json()
+    assert (card["kind"], card["creditLimitMinor"], card["cutoffDay"], card["dueDay"]) == ("credit", 1_000_000_00, 15, 30)
+    r = client.patch(f"/v1/wallets/{card['id']}", json={"dueDay": None, "cutoffDay": 20}, headers=ME).json()
+    assert r["dueDay"] is None and r["cutoffDay"] == 20 and r["creditLimitMinor"] == 1_000_000_00
+    assert client.post("/v1/wallets", json={"name": "x", "kind": "credit", "cutoffDay": 40}, headers=ME).status_code == 422
+    kinds = [w["kind"] for w in client.get("/v1/wallets", headers=ME).json()]
+    assert kinds == ["debit", "credit"]
+
+
+def test_balance_check_ins_record_the_difference(client):
+    card = wallet(client, "Visa", "credit")
+    w = client.post(f"/v1/wallets/{card['id']}/balance", json={"amountMinor": 800_000_00, "at": "2026-11-01T12:00:00Z"}, headers=ME).json()
+    assert w["balance"]["amountMinor"] == 800_000_00
+    # The app expected 900.000 available after a payment; the bank says 870.000: 30.000 of interest.
+    w = client.post(f"/v1/wallets/{card['id']}/balance", json={"amountMinor": 870_000_00, "expectedMinor": 900_000_00}, headers=ME).json()
+    assert w["balance"]["amountMinor"] == 870_000_00
+    adj = client.get(f"/v1/wallets/{card['id']}/adjustments", headers=ME).json()
+    assert [a["differenceMinor"] for a in adj] == [-30_000_00, None]
+    assert len(client.get("/v1/wallets/adjustments/all", headers=ME).json()) == 2
+    assert client.get("/v1/wallets/adjustments/all", headers=OTHER).json() == []
+    # Only the latest can be undone, and it brings the previous balance back.
+    assert client.delete(f"/v1/wallets/{card['id']}/adjustments/{adj[1]['id']}", headers=ME).status_code == 409
+    w = client.delete(f"/v1/wallets/{card['id']}/adjustments/{adj[0]['id']}", headers=ME).json()
+    assert w["balance"]["amountMinor"] == 800_000_00
+    w = client.delete(f"/v1/wallets/{card['id']}/adjustments/{adj[1]['id']}", headers=ME).json()
+    assert w["balance"] is None
+    assert client.post(f"/v1/wallets/{card['id']}/balance", json={"amountMinor": 1}, headers=OTHER).status_code == 404
+
+
+def test_transfer_between_wallets_is_not_spending(client):
+    debit = wallet(client, "Bancolombia")
+    card = wallet(client, "Visa", "credit")
+    t = ingest(client, OCCIDENTE_PURCHASE).json()["transaction"]
+    r = client.patch(f"/v1/transactions/{t['id']}", json={"transferWalletId": card["id"]}, headers=ME).json()
+    assert r["transferWalletId"] == card["id"] and r["excluded"] is True
+    assert client.patch(f"/v1/transactions/{t['id']}", json={"transferWalletId": "nope"}, headers=ME).status_code == 422
+    r = client.patch(f"/v1/transactions/{t['id']}", json={"transferWalletId": None}, headers=ME).json()
+    assert r["transferWalletId"] is None and r["excluded"] is False
+    client.patch(f"/v1/transactions/{t['id']}", json={"transferWalletId": card["id"]}, headers=ME)
+    client.delete(f"/v1/wallets/{card['id']}", headers=ME)
+    assert client.get("/v1/transactions", headers=ME).json()[0]["transferWalletId"] is None
+    assert debit

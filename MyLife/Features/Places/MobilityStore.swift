@@ -137,7 +137,10 @@ final class MobilityStore {
         // Spending is linked against all visits at once so a purchase isn't counted at two places.
         let items = transactions.values.compactMap { t in t.amount.map { SpendItem(id: t.id, date: t.date, amount: $0) } }
         let linked = MobilityAnalysis.spending(during: visits, items: items)
-        let unlinked = Set(place.unlinkedTransactionIds ?? [])
+        // Fixed-expense payments don't count at a place unless you said so.
+        let forced = Set(place.linkedTransactionIds ?? [])
+        let fixed = Set(transactions.values.filter { $0.fixedExpenseId != nil }.map(\.id)).subtracting(forced)
+        let unlinked = Set(place.unlinkedTransactionIds ?? []).union(fixed)
         for v in mine {
             let spent = (linked[v.id] ?? []).filter { !unlinked.contains($0.id) }
             stats.unlinkedItems += (linked[v.id] ?? []).filter { unlinked.contains($0.id) }
@@ -169,8 +172,14 @@ final class MobilityStore {
     /// "Not here": a purchase during a visit that shouldn't count for this place (or undo it).
     func setLinked(_ linked: Bool, transactionId: String, place: PersistedPlace) {
         var ids = Set(place.unlinkedTransactionIds ?? [])
+        var forced = Set(place.linkedTransactionIds ?? [])
         if linked { ids.remove(transactionId) } else { ids.insert(transactionId) }
+        // A fixed expense only counts here when you explicitly said so.
+        if transactions[transactionId]?.fixedExpenseId != nil {
+            if linked { forced.insert(transactionId) } else { forced.remove(transactionId) }
+        }
         place.unlinkedTransactionIds = ids.sorted()
+        place.linkedTransactionIds = forced.isEmpty ? nil : forced.sorted()
         try? context.save()
         reload()
     }

@@ -44,6 +44,9 @@ class TransactionPatch(BaseModel):
     fixedExpenseId: str | None = None
     # Put in this wallet by hand (null: back to matching by sources).
     walletId: str | None = None
+    # Money moved to (or, for money in, from) another of your wallets: a card
+    # payment, an ATM withdrawal into cash. Null unlinks. Not spending.
+    transferWalletId: str | None = None
 
 
 class TransactionOut(BaseModel):
@@ -73,6 +76,8 @@ class TransactionOut(BaseModel):
     fixedExpenseId: str | None = None
     # Wallet chosen by hand (otherwise the app matches it by the wallets' sources).
     walletId: str | None = None
+    # The other wallet when this moves money between your own wallets.
+    transferWalletId: str | None = None
     # Possible duplicates share a dupGroup while dupStatus is "suspected".
     dupGroup: str | None = None
     dupStatus: str | None = None
@@ -352,6 +357,15 @@ async def update_transaction(transaction_id: str, patch: TransactionPatch, princ
         else:
             await check_wallet(request, principal.sub, wallet_id)
             update["$set"]["walletId"] = wallet_id
+    if "transferWalletId" in changes:
+        target = changes.pop("transferWalletId")
+        if target is None:
+            update.setdefault("$unset", {})["transferWalletId"] = ""
+            update["$set"].setdefault("excluded", False)
+        else:
+            await check_wallet(request, principal.sub, target)
+            # Moving your own money isn't spending (the card purchases already were).
+            update["$set"].update(transferWalletId=target, excluded=True)
     for key in ("amountMinor", "direction", "occurredAt"):
         if changes.get(key) is None:
             changes.pop(key, None)  # these can be set, not cleared

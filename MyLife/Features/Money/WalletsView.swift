@@ -2,8 +2,9 @@
 //  WalletsView.swift
 //  MyLife
 //
-//  Wallets: money in and out of each (a bank, a card, cash) in the chosen
-//  period, their sources and whether messages from them are still arriving.
+//  Wallets: debit accounts, credit cards and cash, with how much each has now
+//  (credit available, for a card), their sources, and whether messages from
+//  them are still arriving.
 //
 
 import SwiftUI
@@ -17,34 +18,46 @@ extension Wallet {
     var tint: Color { (CategoryColor(rawValue: color) ?? .blue).color }
 }
 
+func cop(_ amount: Decimal) -> String { MoneyStore.format(amount, currency: "COP") }
+func cop(minor: Int) -> String { cop(Decimal(minor) / 100) }
+
 struct WalletsView: View {
     @Environment(MoneyStore.self) private var store
     let period: MoneyPeriod
     @State private var creating: WalletDraft?
 
     var body: some View {
-        let inPeriod = store.transactions.filter { MoneyFilter(period: period).matches($0) && $0.counts }
+        let inPeriod = store.transactions.filter { MoneyFilter(period: period).matches($0) && $0.amountMinor != nil }
         List {
             Section {
-                Text("\(period.label) · money in and out of each wallet").font(AppTypography.caption).foregroundStyle(AppColors.secondaryText)
+                WalletsSummary()
+                NavigationLink { DebtsView() } label: { Label("Debts with people", systemImage: "person.2") }
             }
-            ForEach(store.wallets) { wallet in
-                let items = inPeriod.filter { store.walletId(for: $0) == wallet.id }
-                NavigationLink { WalletDetailView(walletId: wallet.id, period: period) } label: {
-                    WalletRow(wallet: wallet, items: items)
+
+            ForEach(Wallet.Kind.allCases) { kind in
+                let wallets = store.wallets.filter { $0.type == kind }
+                if !wallets.isEmpty {
+                    Section(kind == .credit ? "Credit cards" : kind == .debit ? "Debit" : "Cash") {
+                        ForEach(wallets) { wallet in
+                            NavigationLink { WalletDetailView(walletId: wallet.id, period: period) } label: {
+                                WalletRow(wallet: wallet, items: inPeriod.filter { store.walletId(for: $0) == wallet.id && $0.counts })
+                            }
+                        }
+                    }
                 }
             }
-            let unassigned = inPeriod.filter { store.walletId(for: $0) == nil }
+
+            let unassigned = inPeriod.filter { store.walletId(for: $0) == nil && $0.counts }
             if !unassigned.isEmpty {
                 Section {
                     WalletRow(wallet: nil, items: unassigned)
                 } footer: {
-                    Text("Movements no wallet claims. Add their bank, card or sender to a wallet.")
+                    Text("\(period.label): movements no wallet claims. Add their bank, card or sender to a wallet.")
                 }
             }
 
             let suggestions = suggestedWallets
-            if !suggestions.isEmpty {
+            if !suggestions.isEmpty || !store.wallets.contains(where: \.isCash) {
                 Section("Suggested") {
                     ForEach(suggestions, id: \.name) { draft in
                         Button {
@@ -65,7 +78,7 @@ struct WalletsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { creating = WalletDraft(name: "", kind: "bank", icon: "building.columns.fill", color: "blue", sources: []) } label: { Image(systemName: "plus") }
+                Button { creating = WalletDraft(name: "", kind: "debit", icon: "building.columns.fill", color: "blue", sources: []) } label: { Image(systemName: "plus") }
             }
         }
         .sheet(item: Binding(get: { creating.map(IdentifiedDraft.init) }, set: { creating = $0?.draft })) { item in
@@ -79,8 +92,49 @@ struct WalletsView: View {
         let detected = store.detectedSources
         return detected.filter { $0.source.field == .institution && !covered.contains($0.source) }.map { bank in
             let cards = detected.filter { $0.source.field == .instrumentLast4 && $0.institution == bank.source.value }.map(\.source)
-            return WalletDraft(name: bank.source.value.replacingOccurrences(of: "Banco de ", with: ""), kind: "bank",
+            return WalletDraft(name: bank.source.value.replacingOccurrences(of: "Banco de ", with: ""), kind: "debit",
                                icon: "building.columns.fill", color: "blue", sources: [bank.source] + cards)
+        }
+    }
+}
+
+/// Money you have, credit left, card debt and debts with people.
+private struct WalletsSummary: View {
+    @Environment(MoneyStore.self) private var store
+
+    var body: some View {
+        let cash = store.wallets.filter { !$0.isCredit }.compactMap { store.ledger(for: $0)?.currentMinor }.reduce(0, +)
+        let cards = store.wallets.filter(\.isCredit)
+        let available = cards.compactMap { store.ledger(for: $0)?.currentMinor }.reduce(0, +)
+        let cardDebt = cards.compactMap { w in store.ledger(for: w).flatMap { s in w.creditLimitMinor.map { max($0 - s.currentMinor, 0) } } }.reduce(0, +)
+        let owed = store.totalOwedToMe, owe = store.totalIOwe
+        let net = Decimal(cash - cardDebt) / 100 + owed - owe
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Text("Net").font(AppTypography.caption).foregroundStyle(AppColors.secondaryText)
+            Text(cop(net))
+                .font(.system(.title, design: .rounded).weight(.bold).monospacedDigit())
+                .foregroundStyle(net < 0 ? AppColors.negative : AppColors.primaryText)
+            Grid(alignment: .leading, horizontalSpacing: AppSpacing.lg, verticalSpacing: 4) {
+                GridRow {
+                    stat("Accounts & cash", cop(minor: cash), AppColors.primaryText)
+                    stat("Credit available", cop(minor: available), AppColors.primaryText)
+                }
+                GridRow {
+                    stat("Card debt", cop(minor: cardDebt), cardDebt > 0 ? AppColors.negative : AppColors.primaryText)
+                    stat("Owed to you · you owe", "\(cop(owed)) · \(cop(owe))", AppColors.primaryText)
+                }
+            }
+            Text("Net = accounts and cash − card debt + what people owe you − what you owe. Only wallets with a balance set count.")
+                .font(.caption2)
+                .foregroundStyle(AppColors.secondaryText)
+        }
+        .padding(.vertical, AppSpacing.xs)
+    }
+
+    private func stat(_ title: String, _ value: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(value).font(AppTypography.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
+            Text(title).font(.caption2).foregroundStyle(AppColors.secondaryText)
         }
     }
 }
@@ -90,90 +144,55 @@ private struct IdentifiedDraft: Identifiable {
     var id: String { draft.name + draft.kind }
 }
 
-private struct WalletRow: View {
+struct WalletRow: View {
+    @Environment(MoneyStore.self) private var store
     let wallet: Wallet?
+    /// Movements in the period on screen.
     let items: [RemoteTransaction]
 
     var body: some View {
         let out = items.filter(\.isOutgoing).reduce(Decimal(0)) { $0 + ($1.amount ?? 0) }
-        let into = items.filter { !$0.isOutgoing }.reduce(Decimal(0)) { $0 + ($1.amount ?? 0) }
         HStack(spacing: AppSpacing.md) {
             CategoryBadge(icon: wallet?.icon ?? "questionmark", tint: wallet?.tint ?? .gray, size: 38)
             VStack(alignment: .leading, spacing: 2) {
                 Text(wallet?.name ?? "No wallet").font(AppTypography.headline)
-                Text(subtitle).font(AppTypography.caption).foregroundStyle(AppColors.secondaryText).lineLimit(1)
+                Text(subtitle(out: out)).font(AppTypography.caption).foregroundStyle(AppColors.secondaryText).lineLimit(1)
+                if let wallet, wallet.isCredit, let limit = wallet.creditLimitMinor, let state = store.ledger(for: wallet) {
+                    ProgressView(value: Double(min(max(limit - state.currentMinor, 0), limit)), total: Double(limit))
+                        .tint(usageTint(Double(limit - state.currentMinor) / Double(limit)))
+                }
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
-                Text("−" + MoneyStore.format(out, currency: "COP")).font(AppTypography.subheadline.weight(.semibold).monospacedDigit())
-                if into > 0 {
-                    Text("+" + MoneyStore.format(into, currency: "COP")).font(AppTypography.caption.monospacedDigit()).foregroundStyle(AppColors.positive)
+                if let wallet, let state = store.ledger(for: wallet) {
+                    Text(cop(minor: state.currentMinor))
+                        .font(AppTypography.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(state.currentMinor < 0 ? AppColors.negative : AppColors.primaryText)
+                    Text(wallet.isCredit ? "available" : "now").font(.caption2).foregroundStyle(AppColors.secondaryText)
+                } else if wallet != nil {
+                    Text("Set balance").font(AppTypography.caption.weight(.semibold)).foregroundStyle(AppColors.accent)
+                } else {
+                    Text("−" + cop(out)).font(AppTypography.subheadline.weight(.semibold).monospacedDigit())
                 }
             }
         }
     }
 
-    private var subtitle: String {
+    private func subtitle(out: Decimal) -> String {
         guard let wallet else { return "\(items.count) movements" }
-        if wallet.isCash { return "Cash · \(items.count) movements" }
-        let sources = wallet.sources.map(\.label).joined(separator: ", ")
-        return "\(items.count) movements · \(sources.isEmpty ? "no sources yet" : sources)"
+        let spent = "−\(cop(out)) in \(items.count) movement\(items.count == 1 ? "" : "s")"
+        if wallet.isCash { return spent }
+        if wallet.isCredit, let limit = wallet.creditLimit { return "Limit \(cop(limit)) · \(spent)" }
+        return wallet.sources.isEmpty ? "No sources yet" : spent
     }
 }
 
-struct WalletDetailView: View {
-    @Environment(MoneyStore.self) private var store
-    let walletId: String
-    let period: MoneyPeriod
-    @State private var editing = false
-
-    var body: some View {
-        if let wallet = store.wallet(id: walletId) {
-            let items = store.transactions
-                .filter { MoneyFilter(period: period).matches($0) && store.walletId(for: $0) == wallet.id }
-                .sorted { $0.date > $1.date }
-            List {
-                Section {
-                    WalletRow(wallet: wallet, items: items.filter(\.counts))
-                } header: {
-                    Text(period.label)
-                }
-                if !wallet.isCash {
-                    Section {
-                        SourceHealthList(sources: wallet.sources)
-                    } header: {
-                        Text("Sources")
-                    } footer: {
-                        Text("When a source stops getting new messages, check its Shortcuts automation.")
-                    }
-                }
-                Section("Movements") {
-                    if items.isEmpty {
-                        Text("Nothing in this period.").foregroundStyle(AppColors.secondaryText)
-                    }
-                    ForEach(items) { t in
-                        NavigationLink { TransactionDetailView(transactionId: t.id) } label: {
-                            TransactionRow(transaction: t, category: store.category(id: t.categoryId))
-                        }
-                    }
-                }
-            }
-            .navigationTitle(wallet.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .primaryAction) { Button("Edit") { editing = true } } }
-            .sheet(isPresented: $editing) {
-                NavigationStack {
-                    WalletEditor(walletId: wallet.id, draft: WalletDraft(name: wallet.name, kind: wallet.kind, icon: wallet.icon, color: wallet.color, sources: wallet.sources))
-                }
-            }
-        } else {
-            EmptyStateView(symbolName: "wallet.bifold", title: "Wallet not found", message: "It may have been deleted.")
-        }
-    }
+func usageTint(_ usage: Double) -> Color {
+    usage > 0.8 ? AppColors.negative : usage > 0.5 ? AppColors.warning : AppColors.positive
 }
 
 /// Each source with how many messages and when the last one arrived.
-private struct SourceHealthList: View {
+struct SourceHealthList: View {
     @Environment(MoneyStore.self) private var store
     let sources: [Wallet.Source]
 
@@ -205,21 +224,49 @@ struct WalletEditor: View {
     @State var draft: WalletDraft
     @State private var newField: Wallet.Source.Field = .instrumentLast4
     @State private var newValue = ""
+    @State private var limitText = ""
     @State private var confirmDelete = false
     @State private var copied: String?
+
+    private var kind: Wallet.Kind { Wallet.Kind(rawValue: draft.kind) ?? .debit }
 
     var body: some View {
         Form {
             Section {
                 HStack(spacing: AppSpacing.md) {
                     CategoryBadge(icon: draft.icon, tint: (CategoryColor(rawValue: draft.color) ?? .blue).color, size: 40)
-                    TextField("Name (Bancolombia, Efectivo…)", text: $draft.name).font(AppTypography.headline)
+                    TextField("Name (Bancolombia, Visa, Efectivo…)", text: $draft.name).font(AppTypography.headline)
                 }
-                Picker("Type", selection: $draft.kind) {
-                    Text("Bank or card").tag("bank")
-                    Text("Cash").tag("cash")
+                Picker("Type", selection: Binding(get: { kind }, set: { new in
+                    // Follow the type with the icon unless one was picked by hand.
+                    if Wallet.Kind.allCases.map(\.defaultIcon).contains(draft.icon) { draft.icon = new.defaultIcon }
+                    draft.kind = new.rawValue
+                })) {
+                    ForEach(Wallet.Kind.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
+            } footer: {
+                Text(kindHelp)
+            }
+
+            if kind == .credit {
+                Section {
+                    LabeledContent("Credit limit") {
+                        CurrencyTextField("$ 0", text: $limitText).multilineTextAlignment(.trailing)
+                    }
+                    Picker("Cutoff day", selection: $draft.cutoffDay) {
+                        Text("Not set").tag(Int?.none)
+                        ForEach(1...31, id: \.self) { Text("\($0)").tag(Optional($0)) }
+                    }
+                    Picker("Payment due day", selection: $draft.dueDay) {
+                        Text("Not set").tag(Int?.none)
+                        ForEach(1...31, id: \.self) { Text("\($0)").tag(Optional($0)) }
+                    }
+                } header: {
+                    Text("Card")
+                } footer: {
+                    Text("The statement closes at the end of the cutoff day. Set the credit available from the card's screen; purchases take from it and payments add back.")
+                }
             }
 
             Section("Look") {
@@ -239,52 +286,8 @@ struct WalletEditor: View {
                 .padding(.vertical, AppSpacing.xs)
             }
 
-            if draft.kind == "bank" {
-                Section {
-                    ForEach(store.detectedSources) { d in
-                        let on = draft.sources.contains(d.source)
-                        Button {
-                            if on { draft.sources.removeAll { $0 == d.source } } else { draft.sources.append(d.source) }
-                        } label: {
-                            HStack {
-                                Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? AppColors.accent : AppColors.secondaryText)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(d.source.label).foregroundStyle(AppColors.primaryText)
-                                    Text("\(d.institution.map { $0 + " · " } ?? "")\(d.count) messages · last \(d.lastSeen.formatted(.relative(presentation: .named)))")
-                                        .font(AppTypography.caption).foregroundStyle(AppColors.secondaryText)
-                                }
-                            }
-                        }
-                    }
-                    ForEach(draft.sources.filter { s in !store.detectedSources.contains { $0.source == s } }, id: \.self) { s in
-                        HStack {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(AppColors.accent)
-                            Text(s.label)
-                            Spacer()
-                            Button(role: .destructive) { draft.sources.removeAll { $0 == s } } label: { Image(systemName: "minus.circle") }
-                        }
-                    }
-                    HStack {
-                        Picker("", selection: $newField) {
-                            Text("Bank").tag(Wallet.Source.Field.institution)
-                            Text("Card ending").tag(Wallet.Source.Field.instrumentLast4)
-                            Text("SMS sender").tag(Wallet.Source.Field.sender)
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                        TextField("Value", text: $newValue).autocorrectionDisabled()
-                        Button("Add") {
-                            draft.sources.append(.init(field: newField, value: newValue.trimmingCharacters(in: .whitespaces)))
-                            newValue = ""
-                        }
-                        .disabled(newValue.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                } header: {
-                    Text("Sources")
-                } footer: {
-                    Text("A movement goes to this wallet when its bank, card or SMS sender matches. A card or sender beats a whole bank, so you can have one wallet per card.")
-                }
-
+            if kind != .cash {
+                sourcesSection
                 shortcutSetup
             }
 
@@ -292,7 +295,7 @@ struct WalletEditor: View {
                 Section {
                     Button("Delete Wallet", role: .destructive) { confirmDelete = true }
                 } footer: {
-                    Text("Movements stay; they just aren't in this wallet anymore.")
+                    Text("Movements stay; they just aren't in this wallet anymore. Its balance history is deleted.")
                 }
                 .confirmationDialog("Delete “\(wallet.name)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
                     Button("Delete", role: .destructive) {
@@ -309,17 +312,76 @@ struct WalletEditor: View {
         }
         .navigationTitle(walletId == nil ? "New Wallet" : "Edit Wallet")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if limitText.isEmpty, let minor = draft.creditLimitMinor { limitText = CurrencyFormatting.text(minor: minor) }
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") {
                     var d = draft
                     d.name = d.name.trimmingCharacters(in: .whitespaces)
-                    if d.kind == "cash" { d.sources = [] }
+                    if kind == .cash { d.sources = [] }
+                    d.creditLimitMinor = AmountInput.minorUnits(limitText)
                     Task { if await store.saveWallet(id: walletId, d) { dismiss() } }
                 }
                 .disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
+        }
+    }
+
+    private var kindHelp: String {
+        switch kind {
+        case .debit: "A bank account or debit card. Set how much it has; every movement after adds or takes from it."
+        case .credit: "A credit card. Purchases take from the credit available; paying the card gives it back. Differences when you update it are interest and fees."
+        case .cash: "Cash in your pocket. Entries made by hand go here; set how much you have now and then."
+        }
+    }
+
+    private var sourcesSection: some View {
+        Section {
+            ForEach(store.detectedSources) { d in
+                let on = draft.sources.contains(d.source)
+                Button {
+                    if on { draft.sources.removeAll { $0 == d.source } } else { draft.sources.append(d.source) }
+                } label: {
+                    HStack {
+                        Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? AppColors.accent : AppColors.secondaryText)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(d.source.label).foregroundStyle(AppColors.primaryText)
+                            Text("\(d.institution.map { $0 + " · " } ?? "")\(d.count) messages · last \(d.lastSeen.formatted(.relative(presentation: .named)))")
+                                .font(AppTypography.caption).foregroundStyle(AppColors.secondaryText)
+                        }
+                    }
+                }
+            }
+            ForEach(draft.sources.filter { s in !store.detectedSources.contains { $0.source == s } }, id: \.self) { s in
+                HStack {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(AppColors.accent)
+                    Text(s.label)
+                    Spacer()
+                    Button(role: .destructive) { draft.sources.removeAll { $0 == s } } label: { Image(systemName: "minus.circle") }
+                }
+            }
+            HStack {
+                Picker("", selection: $newField) {
+                    Text("Bank").tag(Wallet.Source.Field.institution)
+                    Text("Card ending").tag(Wallet.Source.Field.instrumentLast4)
+                    Text("SMS sender").tag(Wallet.Source.Field.sender)
+                }
+                .labelsHidden()
+                .fixedSize()
+                TextField("Value", text: $newValue).autocorrectionDisabled()
+                Button("Add") {
+                    draft.sources.append(.init(field: newField, value: newValue.trimmingCharacters(in: .whitespaces)))
+                    newValue = ""
+                }
+                .disabled(newValue.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        } header: {
+            Text("Sources")
+        } footer: {
+            Text("A movement goes to this wallet when its bank, card or SMS sender matches. A card or sender beats a whole bank, so a credit card can have its own wallet: add its last 4 digits.")
         }
     }
 
@@ -349,7 +411,7 @@ struct WalletEditor: View {
         } header: {
             Text("Get messages from this bank")
         } footer: {
-            Text("iOS doesn't let apps create or read Shortcuts automations, so this one is set up by hand once. The Sources list above shows when the last message arrived, so you'll know it's working.")
+            Text("iOS doesn't let apps create or read Shortcuts automations, so this one is set up by hand once. The Sources list shows when the last message arrived, so you'll know it's working.")
         }
     }
 }

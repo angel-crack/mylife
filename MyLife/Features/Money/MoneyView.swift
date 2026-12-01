@@ -74,6 +74,9 @@ struct MoneyView: View {
                             NavigationLink { WalletsView(period: period) } label: {
                                 Label("Wallets", systemImage: "wallet.bifold")
                             }
+                            NavigationLink { DebtsView() } label: {
+                                Label("Debts", systemImage: "person.2")
+                            }
                             NavigationLink { FixedExpensesView(period: period.budgetPeriod ?? store.currentPeriod) } label: {
                                 Label("Fixed Expenses", systemImage: "pin")
                             }

@@ -50,6 +50,9 @@ final class PersistedPlace {
     /// Purchases made while you were here that weren't yours or weren't here
     /// (someone else paying with your card). Optional so older stores migrate.
     var unlinkedTransactionIds: [String]?
+    /// Fixed-expense payments you chose to count here anyway (they aren't
+    /// linked to places by default: paying a bill isn't about where you are).
+    var linkedTransactionIds: [String]?
 
     init(id: UUID = UUID(), name: String, icon: String, colorToken: String, latitude: Double, longitude: Double, radius: Double) {
         self.id = id

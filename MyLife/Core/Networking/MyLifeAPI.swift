@@ -36,6 +36,7 @@ struct RemoteTransaction: Codable, Identifiable, Hashable {
     let dupStatus: String?
     let fixedExpenseId: String?
     let walletId: String?
+    let transferWalletId: String?
     let note: String?
     let excluded: Bool
     let createdAt: Date
@@ -179,7 +180,8 @@ struct MoneySettings: Codable, Equatable {
     var overrides: [String: String] = [:]
 }
 
-/// Where money lives: a bank (matched by its sources) or cash.
+/// Where money lives: a debit account, a credit card (both matched by their
+/// sources) or cash.
 struct Wallet: Codable, Identifiable, Hashable {
     struct Source: Codable, Hashable {
         enum Field: String, Codable, CaseIterable { case institution, instrumentLast4, sender }
@@ -195,14 +197,47 @@ struct Wallet: Codable, Identifiable, Hashable {
         }
     }
 
+    enum Kind: String, Codable, CaseIterable, Identifiable {
+        case debit, credit, cash
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .debit: "Debit"
+            case .credit: "Credit"
+            case .cash: "Cash"
+            }
+        }
+        var defaultIcon: String {
+            switch self {
+            case .debit: "building.columns.fill"
+            case .credit: "creditcard.fill"
+            case .cash: "banknote.fill"
+            }
+        }
+    }
+
+    /// How much there was at `at`; for a credit card, the credit available.
+    struct Balance: Codable, Hashable {
+        var amountMinor: Int
+        var at: Date
+        var amount: Decimal { Decimal(amountMinor) / 100 }
+    }
+
     let id: String
     var name: String
-    var kind: String  // "bank" or "cash"
+    var kind: String
     var icon: String
     var color: String
     var sources: [Source]
+    var creditLimitMinor: Int?
+    var cutoffDay: Int?
+    var dueDay: Int?
+    var balance: Balance?
 
-    var isCash: Bool { kind == "cash" }
+    var type: Kind { Kind(rawValue: kind) ?? .debit }
+    var isCash: Bool { type == .cash }
+    var isCredit: Bool { type == .credit }
+    var creditLimit: Decimal? { creditLimitMinor.map { Decimal($0) / 100 } }
 }
 
 struct WalletDraft: Encodable {
@@ -211,6 +246,108 @@ struct WalletDraft: Encodable {
     var icon: String
     var color: String
     var sources: [Wallet.Source]
+    var creditLimitMinor: Int?
+    var cutoffDay: Int?
+    var dueDay: Int?
+
+    enum CodingKeys: String, CodingKey { case name, kind, icon, color, sources, creditLimitMinor, cutoffDay, dueDay }
+
+    /// Credit fields are always sent (null clears them when editing).
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(icon, forKey: .icon)
+        try c.encode(color, forKey: .color)
+        try c.encode(sources, forKey: .sources)
+        let credit = kind == Wallet.Kind.credit.rawValue
+        try c.encode(credit ? creditLimitMinor : nil, forKey: .creditLimitMinor)
+        try c.encode(credit ? cutoffDay : nil, forKey: .cutoffDay)
+        try c.encode(credit ? dueDay : nil, forKey: .dueDay)
+    }
+}
+
+extension WalletDraft {
+    init(_ w: Wallet) {
+        self.init(name: w.name, kind: w.type.rawValue, icon: w.icon, color: w.color, sources: w.sources,
+                  creditLimitMinor: w.creditLimitMinor, cutoffDay: w.cutoffDay, dueDay: w.dueDay)
+    }
+}
+
+/// A balance update: what you said there was, and what the app expected then.
+struct WalletAdjustment: Codable, Identifiable, Hashable {
+    let id: String
+    let walletId: String
+    let at: Date
+    let amountMinor: Int
+    let expectedMinor: Int?
+    /// amount − expected. On a credit card a negative one is interest and fees.
+    let differenceMinor: Int?
+
+    var amount: Decimal { Decimal(amountMinor) / 100 }
+    var difference: Decimal? { differenceMinor.map { Decimal($0) / 100 } }
+}
+
+// MARK: Debts
+
+struct Person: Codable, Identifiable, Hashable {
+    let id: String
+    var name: String
+    var emoji: String?
+    var color: String
+
+    var initials: String { emoji ?? String(name.prefix(1)).uppercased() }
+}
+
+struct DebtPayment: Codable, Identifiable, Hashable {
+    let id: String
+    let amountMinor: Int
+    let transactionId: String?
+    let at: Date
+    let note: String?
+
+    var amount: Decimal { Decimal(amountMinor) / 100 }
+}
+
+struct Debt: Codable, Identifiable, Hashable {
+    enum Direction: String, Codable, CaseIterable, Identifiable {
+        case owedToMe, iOwe
+        var id: String { rawValue }
+        var label: String { self == .owedToMe ? "Owed to me" : "I owe" }
+    }
+
+    let id: String
+    let personId: String
+    let direction: Direction
+    let description: String
+    let amountMinor: Int
+    let transactionId: String?
+    let at: Date
+    let note: String?
+    let payments: [DebtPayment]
+    let paidMinor: Int
+    let remainingMinor: Int
+    let settled: Bool
+
+    var amount: Decimal { Decimal(amountMinor) / 100 }
+    var paid: Decimal { Decimal(paidMinor) / 100 }
+    var remaining: Decimal { Decimal(remainingMinor) / 100 }
+    var progress: Double { amountMinor > 0 ? Double(paidMinor) / Double(amountMinor) : 0 }
+}
+
+struct DebtDraft: Encodable {
+    var personId: String
+    var direction: Debt.Direction
+    var description: String
+    var amountMinor: Int
+    var transactionId: String?
+    var at: Date?
+    var note: String?
+}
+
+struct SettleResult: Decodable {
+    let debts: [Debt]
+    let leftoverMinor: Int
 }
 
 /// Something paid every period (rent, internet…).
@@ -294,6 +431,8 @@ struct TransactionEdit {
     var fixedExpense: Category?
     /// Put in a wallet by hand (.set) or back to matching by sources (.clear).
     var wallet: Category?
+    /// Money moved to (or from) another of your wallets (.set) or not (.clear).
+    var transferWallet: Category?
 
     var json: [String: Any] {
         var out: [String: Any] = [:]
@@ -317,6 +456,11 @@ struct TransactionEdit {
         switch wallet {
         case .set(let id): out["walletId"] = id
         case .clear: out["walletId"] = NSNull()
+        case nil: break
+        }
+        switch transferWallet {
+        case .set(let id): out["transferWalletId"] = id
+        case .clear: out["transferWalletId"] = NSNull()
         case nil: break
         }
         return out
@@ -465,6 +609,80 @@ final class MyLifeAPI {
 
     func deleteWallet(id: String) async throws {
         try await sendNoContent("DELETE", "v1/wallets/\(id)")
+    }
+
+    /// "There's this much now" (credit available, for a card). `expected` is what the app had worked out.
+    func checkIn(walletId: String, amountMinor: Int, expectedMinor: Int?, at: Date = Date()) async throws -> Wallet {
+        struct Body: Encodable { let amountMinor: Int; let expectedMinor: Int?; let at: Date }
+        return try await send("POST", "v1/wallets/\(walletId)/balance", body: try Self.encoder.encode(Body(amountMinor: amountMinor, expectedMinor: expectedMinor, at: at)))
+    }
+
+    func walletAdjustments() async throws -> [WalletAdjustment] {
+        try await send("GET", "v1/wallets/adjustments/all")
+    }
+
+    /// Undoes the latest balance update of a wallet.
+    func undoCheckIn(walletId: String, adjustmentId: String) async throws -> Wallet {
+        try await send("DELETE", "v1/wallets/\(walletId)/adjustments/\(adjustmentId)")
+    }
+
+    // MARK: People & debts
+
+    func people() async throws -> [Person] {
+        try await send("GET", "v1/people")
+    }
+
+    func savePerson(id: String?, name: String, emoji: String?, color: String) async throws -> Person {
+        var body: [String: Any] = ["name": name, "color": color]
+        if let emoji { body["emoji"] = emoji }
+        let data = try JSONSerialization.data(withJSONObject: body)
+        if let id { return try await send("PATCH", "v1/people/\(id)", body: data) }
+        return try await send("POST", "v1/people", body: data)
+    }
+
+    func deletePerson(id: String) async throws {
+        try await sendNoContent("DELETE", "v1/people/\(id)")
+    }
+
+    func debts() async throws -> [Debt] {
+        try await send("GET", "v1/debts")
+    }
+
+    func createDebt(_ draft: DebtDraft) async throws -> Debt {
+        try await send("POST", "v1/debts", body: try Self.encoder.encode(draft))
+    }
+
+    func updateDebt(id: String, description: String, amountMinor: Int, note: String?) async throws -> Debt {
+        let body: [String: Any] = ["description": description, "amountMinor": amountMinor, "note": note ?? NSNull()]
+        return try await send("PATCH", "v1/debts/\(id)", body: try JSONSerialization.data(withJSONObject: body))
+    }
+
+    func deleteDebt(id: String) async throws {
+        try await sendNoContent("DELETE", "v1/debts/\(id)")
+    }
+
+    /// Several people each owe (or are owed) a share of one transaction.
+    func split(transactionId: String, direction: Debt.Direction, description: String, shares: [(personId: String, amountMinor: Int)]) async throws -> [Debt] {
+        struct Share: Encodable { let personId: String; let amountMinor: Int }
+        struct Body: Encodable { let transactionId: String; let direction: Debt.Direction; let description: String; let shares: [Share] }
+        let body = Body(transactionId: transactionId, direction: direction, description: description,
+                        shares: shares.map { Share(personId: $0.personId, amountMinor: $0.amountMinor) })
+        return try await send("POST", "v1/debts/split", body: try Self.encoder.encode(body))
+    }
+
+    func addDebtPayment(debtId: String, amountMinor: Int, transactionId: String?, at: Date, note: String?) async throws -> Debt {
+        struct Body: Encodable { let amountMinor: Int; let transactionId: String?; let at: Date; let note: String? }
+        return try await send("POST", "v1/debts/\(debtId)/payments", body: try Self.encoder.encode(Body(amountMinor: amountMinor, transactionId: transactionId, at: at, note: note)))
+    }
+
+    func removeDebtPayment(debtId: String, paymentId: String) async throws -> Debt {
+        try await send("DELETE", "v1/debts/\(debtId)/payments/\(paymentId)")
+    }
+
+    /// One payment from (or to) a person spread over their open debts, oldest first.
+    func settle(personId: String, direction: Debt.Direction, amountMinor: Int, transactionId: String?, at: Date) async throws -> SettleResult {
+        struct Body: Encodable { let direction: Debt.Direction; let amountMinor: Int; let transactionId: String?; let at: Date }
+        return try await send("POST", "v1/people/\(personId)/settle", body: try Self.encoder.encode(Body(direction: direction, amountMinor: amountMinor, transactionId: transactionId, at: at)))
     }
 
     // MARK: Money settings & fixed expenses

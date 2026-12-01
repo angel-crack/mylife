@@ -32,3 +32,5 @@ async def ensure_indexes(db: AsyncDatabase) -> None:
     await db.transactions.create_index([("ownerSub", ASCENDING), ("occurredAt", DESCENDING)], name="owner_occurred")
     await db.categories.create_index([("ownerSub", ASCENDING), ("nameKey", ASCENDING)], unique=True, name="owner_name_unique")
     await db.rules.create_index([("ownerSub", ASCENDING), ("priority", ASCENDING)], name="owner_priority")
+    await db.walletAdjustments.create_index([("ownerSub", ASCENDING), ("walletId", ASCENDING), ("at", DESCENDING)], name="owner_wallet_at")
+    await db.debts.create_index([("ownerSub", ASCENDING), ("personId", ASCENDING), ("at", ASCENDING)], name="owner_person_at")
