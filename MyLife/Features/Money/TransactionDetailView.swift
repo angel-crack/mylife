@@ -71,8 +71,7 @@ struct TransactionDetailView: View {
                         .focused($focused, equals: .description)
                         .submitLabel(.done)
                         .onSubmit { Task { await saveCash(t) } }
-                    TextField("Amount", text: $amountText, prompt: Text(verbatim: t.amount?.formatted() ?? "Amount"))
-                        .keyboardType(.decimalPad)
+                    CurrencyTextField(t.amountMinor.map { CurrencyFormatting.text(minor: $0) } ?? "$ 0", text: $amountText)
                         .focused($focused, equals: .amount)
                         .font(AppTypography.body.monospacedDigit())
                     Picker("Direction", selection: $direction) {
@@ -89,8 +88,7 @@ struct TransactionDetailView: View {
                 }
             } else if t.isMissingAmount {
                 Section {
-                    TextField("Amount", text: $amountText)
-                        .keyboardType(.decimalPad)
+                    CurrencyTextField("$ 0", text: $amountText)
                         .focused($focused, equals: .amount)
                         .font(AppTypography.body.monospacedDigit())
                     Picker("Direction", selection: $direction) {

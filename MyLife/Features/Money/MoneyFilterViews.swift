@@ -119,9 +119,9 @@ struct MoneyFilterSheet: View {
 
             Section("Amount") {
                 HStack {
-                    TextField("Min", text: $minText).keyboardType(.decimalPad)
+                    CurrencyTextField("Min", text: $minText)
                     Text("–").foregroundStyle(AppColors.secondaryText)
-                    TextField("Max", text: $maxText).keyboardType(.decimalPad)
+                    CurrencyTextField("Max", text: $maxText)
                 }
                 .font(AppTypography.body.monospacedDigit())
             }
@@ -153,8 +153,8 @@ struct MoneyFilterSheet: View {
         .navigationTitle("Filters")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            minText = filter.minAmount.map { "\($0 / 100)" } ?? ""
-            maxText = filter.maxAmount.map { "\($0 / 100)" } ?? ""
+            minText = filter.minAmount.map { CurrencyFormatting.text(minor: $0) } ?? ""
+            maxText = filter.maxAmount.map { CurrencyFormatting.text(minor: $0) } ?? ""
         }
         .onChange(of: minText) { _, v in filter.minAmount = AmountInput.minorUnits(v) }
         .onChange(of: maxText) { _, v in filter.maxAmount = AmountInput.minorUnits(v) }

@@ -172,7 +172,7 @@ struct FixedExpenseEditor: View {
     init(expense: FixedExpense?) {
         self.expense = expense
         _name = State(initialValue: expense?.name ?? "")
-        _amountText = State(initialValue: expense.map { "\($0.amountMinor / 100)" } ?? "")
+        _amountText = State(initialValue: expense.map { CurrencyFormatting.text(minor: $0.amountMinor) } ?? "")
         _categoryId = State(initialValue: expense?.categoryId)
         _hasDueDay = State(initialValue: expense?.dueDay != nil)
         _dueDay = State(initialValue: expense?.dueDay ?? 1)
@@ -183,7 +183,9 @@ struct FixedExpenseEditor: View {
         Form {
             Section {
                 TextField("Name (Rent, Internet, Gym…)", text: $name)
-                TextField("Amount per period", text: $amountText).keyboardType(.decimalPad)
+                LabeledContent("Amount per period") {
+                    CurrencyTextField("$ 0", text: $amountText).multilineTextAlignment(.trailing)
+                }
                 NavigationLink {
                     CategoryPickerView(selectedId: categoryId) { categoryId = $0?.id }
                 } label: {

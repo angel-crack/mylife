@@ -33,15 +33,9 @@ struct ManualEntryView: View {
                     Text("Received").tag("in")
                 }
                 .pickerStyle(.segmented)
-                TextField("Amount", text: $amountText)
-                    .keyboardType(.decimalPad)
+                CurrencyTextField("$ 0", text: $amountText)
                     .focused($amountFocused)
                     .font(.system(.title, design: .rounded).weight(.semibold).monospacedDigit())
-                if let amountMinor {
-                    Text(MoneyStore.format(Decimal(amountMinor) / 100, currency: "COP"))
-                        .font(AppTypography.caption)
-                        .foregroundStyle(AppColors.secondaryText)
-                }
             }
 
             Section {
