@@ -121,3 +121,27 @@ def test_manual_entry_uses_rules_when_no_category(client):
 def test_description_only_for_manual(client):
     a = send(client, A, "2026-11-29T13:00:00Z")
     assert client.patch(f"/v1/transactions/{a['id']}", json={"description": "x"}, headers=ME).status_code == 422
+
+
+def test_deleted_message_sent_again_is_restored_with_current_rules(client):
+    a = send(client, A, "2026-11-29T13:00:00Z")
+    assert client.delete(f"/v1/transactions/{a['id']}", headers=ME).status_code == 204
+    deleted = client.get("/v1/transactions/deleted", headers=ME).json()
+    assert [t["id"] for t in deleted] == [a["id"]]
+    food = category(client)
+    client.post("/v1/rules", json={"categoryId": food["id"], "conditions": [{"field": "merchant", "op": "contains", "value": "cafe"}]}, headers=ME)
+    r = client.post("/v1/transactions/ingest", json={"source": "sms", "body": A, "sender": "85722"}, headers=ME)
+    assert r.status_code == 201 and r.json()["duplicate"] is False
+    assert r.json()["transaction"]["id"] == a["id"] and r.json()["transaction"]["categoryId"] == food["id"]
+    assert list(listed(client)) == [a["id"]]
+    assert client.get("/v1/transactions/deleted", headers=ME).json() == []
+
+
+def test_merged_duplicate_sent_again_stays_out(client):
+    a = send(client, A, "2026-11-29T13:00:00Z")
+    b = send(client, B, "2026-11-29T13:00:03Z")
+    client.post(f"/v1/transactions/{b['id']}/merge", json={"intoId": a["id"]}, headers=ME)
+    r = client.post("/v1/transactions/ingest", json={"source": "sms", "body": B, "sender": "85722"}, headers=ME)
+    assert r.json()["duplicate"] is True
+    assert list(listed(client)) == [a["id"]]
+    assert client.get("/v1/transactions/deleted", headers=ME).json() == []  # merged ones aren't "deleted by you"

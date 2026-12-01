@@ -68,6 +68,9 @@ struct MoneyView: View {
                                 Label(store.duplicateGroups.isEmpty ? "Duplicates" : "Duplicates (\(store.duplicateGroups.count))", systemImage: "link")
                             }
                             Divider()
+                            NavigationLink { RecentlyDeletedView() } label: {
+                                Label("Recently Deleted", systemImage: "trash")
+                            }
                             NavigationLink { WalletsView(period: period) } label: {
                                 Label("Wallets", systemImage: "wallet.bifold")
                             }

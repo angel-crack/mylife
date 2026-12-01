@@ -225,6 +225,17 @@ final class MoneyStore {
         }
     }
 
+    func recentlyDeleted() async -> [RemoteTransaction] {
+        (try? await api.recentlyDeleted()) ?? []
+    }
+
+    func restore(_ transaction: RemoteTransaction) async {
+        await run {
+            _ = try await api.restoreTransaction(id: transaction.id)
+            await load()
+        }
+    }
+
     func undoLastRemoval() async {
         guard let removal = lastRemoval else { return }
         lastRemoval = nil

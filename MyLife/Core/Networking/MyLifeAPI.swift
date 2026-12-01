@@ -419,6 +419,11 @@ final class MyLifeAPI {
         try await sendNoContent("DELETE", "v1/transactions/\(id)")
     }
 
+    /// Deleted by you in the last 30 days (not merged duplicates or hidden ads).
+    func recentlyDeleted() async throws -> [RemoteTransaction] {
+        try await send("GET", "v1/transactions/deleted")
+    }
+
     func restoreTransaction(id: String) async throws -> RemoteTransaction {
         try await send("POST", "v1/transactions/\(id)/restore")
     }

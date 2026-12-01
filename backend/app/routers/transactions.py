@@ -1,7 +1,7 @@
 """Transactions reported from bank notifications (iOS Shortcut → App Intent → here)."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -117,6 +117,7 @@ async def ingest(
         return IngestOut(duplicate=False, ignored=reason, transaction=None)
     if outcome == "duplicate":
         response.status_code = status.HTTP_200_OK
+    # "restored" (a deleted message that arrived again) answers like a new one.
     return IngestOut(duplicate=outcome == "duplicate", transaction=_out(doc))
 
 
@@ -267,6 +268,18 @@ async def create_manual(
 class DuplicateGroup(BaseModel):
     group: str
     transactions: list[TransactionOut]
+
+
+@router.get("/deleted", response_model=list[TransactionOut])
+async def recently_deleted(
+    principal: CurrentPrincipal, request: Request, days: Annotated[int, Query(ge=1, le=365)] = 30
+) -> list[TransactionOut]:
+    """Deleted by you in the last `days` (not merged duplicates or hidden ads), newest first."""
+    since = datetime.now(UTC) - timedelta(days=days)
+    cursor = request.app.state.db.transactions.find({
+        "ownerSub": principal.sub, "deletedAt": {"$gte": since}, "mergedInto": None, "ignoredReason": None,
+    }).sort("deletedAt", -1)
+    return [_out(d) async for d in cursor]
 
 
 @router.get("/duplicates", response_model=list[DuplicateGroup])
