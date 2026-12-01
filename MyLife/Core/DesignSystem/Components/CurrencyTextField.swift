@@ -57,11 +57,14 @@ struct CurrencyTextField: View {
     }
 
     var body: some View {
-        TextField(title, text: Binding(
-            get: { text },
-            set: { new in text = CurrencyFormatting.format(new, previous: text) }
-        ))
-        .keyboardType(.decimalPad)
-        .monospacedDigit()
+        // Reformat after each change as a separate update: changing the value inside
+        // the binding's setter isn't always redrawn by TextField (e.g. in a Form row).
+        TextField(title, text: $text)
+            .keyboardType(.decimalPad)
+            .monospacedDigit()
+            .onChange(of: text) { old, new in
+                let formatted = CurrencyFormatting.format(new, previous: old)
+                if formatted != new { text = formatted }
+            }
     }
 }

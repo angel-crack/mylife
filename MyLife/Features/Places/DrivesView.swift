@@ -111,12 +111,9 @@ struct DrivesView: View {
                             .foregroundStyle(AppColors.secondaryText)
                     }
                 } else {
-                    VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                        SectionHeader(title: "Drives")
-                        ForEach(store.drives) { drive in
-                            NavigationLink { DriveDetailView(drive: drive) } label: { DriveRow(drive: drive) }
-                                .buttonStyle(.plain)
-                        }
+                    // One group per day (newest day first), drives in time order inside it.
+                    ForEach(driveDays, id: \.day) { group in
+                        DriveDaySection(day: group.day, drives: group.drives)
                     }
                 }
             }
@@ -129,6 +126,13 @@ struct DrivesView: View {
         }
     }
 
+    private var driveDays: [(day: Date, drives: [PersistedDrive])] {
+        let cal = Calendar.current
+        return Dictionary(grouping: store.drives, by: { cal.startOfDay(for: $0.start) })
+            .map { ($0.key, $0.value.sorted { $0.start < $1.start }) }
+            .sorted { $0.day > $1.day }
+    }
+
     private func stat(_ value: String, _ title: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value).font(AppTypography.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
@@ -138,37 +142,89 @@ struct DrivesView: View {
     }
 }
 
+/// A day's drives: header with the day's totals, drives joined by a timeline line.
+private struct DriveDaySection: View {
+    let day: Date
+    let drives: [PersistedDrive]
+
+    var body: some View {
+        let total = drives.reduce(0) { $0 + $1.duration }
+        let distance = drives.reduce(0) { $0 + $1.distance }
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(AppTypography.headline)
+                Spacer()
+                Text("\(total.durationText) · \(drives.count) drive\(drives.count == 1 ? "" : "s")\(distance > 0 ? " · \(distance.distanceText)" : "")")
+                    .font(AppTypography.caption.monospacedDigit())
+                    .foregroundStyle(AppColors.secondaryText)
+            }
+            .padding(.horizontal, AppSpacing.xs)
+
+            AppCard {
+                VStack(spacing: 0) {
+                    ForEach(Array(drives.enumerated()), id: \.element.id) { index, drive in
+                        NavigationLink { DriveDetailView(drive: drive) } label: {
+                            DriveRow(drive: drive, isFirst: index == 0, isLast: index == drives.count - 1)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private var title: String {
+        let cal = Calendar.current
+        if cal.isDateInToday(day) { return "Today" }
+        if cal.isDateInYesterday(day) { return "Yesterday" }
+        return day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
+    }
+}
+
 private struct DriveRow: View {
     @Environment(MobilityStore.self) private var store
     let drive: PersistedDrive
+    let isFirst: Bool
+    let isLast: Bool
 
     var body: some View {
         let points = drive.points
-        AppCard {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(drive.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
-                        .font(AppTypography.caption)
-                        .foregroundStyle(AppColors.secondaryText)
-                    Text("\(drive.start.formatted(date: .omitted, time: .shortened)) – \(drive.end.formatted(date: .omitted, time: .shortened))")
-                        .font(AppTypography.headline)
-                    let from = store.placeName(at: points.first), to = store.placeName(at: points.last)
-                    if from != nil || to != nil {
-                        Text("\(from ?? "?") → \(to ?? "?")")
-                            .font(AppTypography.caption)
-                            .foregroundStyle(AppColors.secondaryText)
-                    }
+        HStack(alignment: .center, spacing: AppSpacing.md) {
+            // Timeline: a line through the day's drives, a dot per drive.
+            ZStack {
+                VStack(spacing: 0) {
+                    Rectangle().fill(isFirst ? Color.clear : Color.blue.opacity(0.35)).frame(width: 2)
+                    Rectangle().fill(isLast ? Color.clear : Color.blue.opacity(0.35)).frame(width: 2)
                 }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(drive.duration.durationText).font(AppTypography.headline.monospacedDigit())
-                    Text(points.count > 1 ? drive.distance.distanceText : "no route")
-                        .font(AppTypography.caption)
-                        .foregroundStyle(AppColors.secondaryText)
-                }
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                Image(systemName: "car.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 26, height: 26)
+                    .background(Color.blue.gradient, in: Circle())
             }
+            .frame(width: 26)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(drive.start.formatted(date: .omitted, time: .shortened)) – \(drive.end.formatted(date: .omitted, time: .shortened))")
+                    .font(AppTypography.headline)
+                let from = store.placeName(at: points.first), to = store.placeName(at: points.last)
+                if from != nil || to != nil {
+                    Text("\(from ?? "?") → \(to ?? "?")")
+                        .font(AppTypography.caption)
+                        .foregroundStyle(AppColors.secondaryText)
+                }
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(drive.duration.durationText).font(AppTypography.headline.monospacedDigit())
+                Text(points.count > 1 ? drive.distance.distanceText : "no route")
+                    .font(AppTypography.caption)
+                    .foregroundStyle(AppColors.secondaryText)
+            }
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
         }
+        .padding(.vertical, AppSpacing.sm)
+        .contentShape(Rectangle())
     }
 }
 
