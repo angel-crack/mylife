@@ -17,6 +17,8 @@ struct PlaceStats {
     var visits: [VisitRecord] = []
     var totalTime: TimeInterval = 0
     var spendItems: [SpendItem] = []
+    /// Purchases during visits that you marked as not belonging to this place.
+    var unlinkedItems: [SpendItem] = []
     /// Visits during which at least one purchase happened.
     var visitsWithSpending = 0
     /// Hours per weekday (1 = Sunday … 7 = Saturday).
@@ -135,12 +137,16 @@ final class MobilityStore {
         // Spending is linked against all visits at once so a purchase isn't counted at two places.
         let items = transactions.values.compactMap { t in t.amount.map { SpendItem(id: t.id, date: t.date, amount: $0) } }
         let linked = MobilityAnalysis.spending(during: visits, items: items)
+        let unlinked = Set(place.unlinkedTransactionIds ?? [])
         for v in mine {
-            if let spent = linked[v.id], !spent.isEmpty {
+            let spent = (linked[v.id] ?? []).filter { !unlinked.contains($0.id) }
+            stats.unlinkedItems += (linked[v.id] ?? []).filter { unlinked.contains($0.id) }
+            if !spent.isEmpty {
                 stats.spendItems += spent
                 stats.visitsWithSpending += 1
             }
         }
+        stats.unlinkedItems.sort { $0.date > $1.date }
         stats.spendItems.sort { $0.date > $1.date }
         return stats
     }
@@ -156,6 +162,15 @@ final class MobilityStore {
         } else {
             context.insert(PersistedPlace(name: name, icon: icon, colorToken: color, latitude: center.latitude, longitude: center.longitude, radius: radius))
         }
+        try? context.save()
+        reload()
+    }
+
+    /// "Not here": a purchase during a visit that shouldn't count for this place (or undo it).
+    func setLinked(_ linked: Bool, transactionId: String, place: PersistedPlace) {
+        var ids = Set(place.unlinkedTransactionIds ?? [])
+        if linked { ids.remove(transactionId) } else { ids.insert(transactionId) }
+        place.unlinkedTransactionIds = ids.sorted()
         try? context.save()
         reload()
     }

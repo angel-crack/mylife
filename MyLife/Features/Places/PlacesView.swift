@@ -24,6 +24,7 @@ struct PlacesView: View {
     @Environment(MobilityStore.self) private var store
     @Environment(LocationTracker.self) private var tracker
     @State private var naming: PlaceSuggestion?
+    @State private var addingPlace = false
 
     var body: some View {
         @Bindable var store = store
@@ -37,10 +38,10 @@ struct PlacesView: View {
                 .pickerStyle(.segmented)
 
                 VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                    SectionHeader(title: "Your places")
+                    SectionHeader(title: "Your places", actionTitle: "Add Place") { addingPlace = true }
                     if store.places.isEmpty {
                         AppCard {
-                            Text("Name the places where you spend time (from the suggestions below) to see how long you stay and how much you spend there.")
+                            Text("Name the places where you spend time from the suggestions below, or tap **Add Place** to set one yourself, to see how long you stay and how much you spend there.")
                                 .font(AppTypography.subheadline)
                                 .foregroundStyle(AppColors.secondaryText)
                         }
@@ -93,6 +94,9 @@ struct PlacesView: View {
         .refreshable {
             store.reload()
             await store.loadSpending()
+        }
+        .sheet(isPresented: $addingPlace) {
+            NavigationStack { PlaceEditorView(place: nil, center: nil, suggestedName: nil) }
         }
         .sheet(item: $naming) { suggestion in
             NavigationStack {
@@ -177,21 +181,39 @@ struct PlaceDetailView: View {
                     LabeledContent("When you spend", value: MoneyStore.format(stats.averageWhenSpending, currency: "COP"))
                     LabeledContent("Visits with spending", value: "\(stats.visitsWithSpending) of \(stats.visits.count)")
                     ForEach(stats.spendItems, id: \.id) { item in
-                        let t = store.transactions[item.id]
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(t?.title ?? "Purchase").font(AppTypography.subheadline).lineLimit(1)
-                                Text(item.date.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(AppColors.secondaryText)
+                        spendRow(item)
+                            .swipeActions {
+                                Button("Not here") { store.setLinked(false, transactionId: item.id, place: place) }
+                                    .tint(.orange)
                             }
-                            Spacer()
-                            Text(MoneyStore.format(item.amount, currency: "COP")).font(AppTypography.subheadline.monospacedDigit())
-                        }
+                            .contextMenu {
+                                Button { store.setLinked(false, transactionId: item.id, place: place) } label: {
+                                    Label("Not here", systemImage: "mappin.slash")
+                                }
+                            }
                     }
                 }
             } header: {
                 Text("Spending")
             } footer: {
-                Text("A purchase counts here when it happened between arriving and leaving (±5 minutes).")
+                Text("A purchase counts here when it happened between arriving and leaving (±5 minutes). Swipe one and tap **Not here** if it wasn't yours or wasn't here.")
+            }
+
+            if !stats.unlinkedItems.isEmpty {
+                Section {
+                    ForEach(stats.unlinkedItems, id: \.id) { item in
+                        spendRow(item)
+                            .opacity(0.6)
+                            .swipeActions {
+                                Button("Count here") { store.setLinked(true, transactionId: item.id, place: place) }
+                                    .tint(.green)
+                            }
+                    }
+                } header: {
+                    Text("Not counted here")
+                } footer: {
+                    Text("Swipe to count one here again.")
+                }
             }
 
             Section("Recent visits") {
@@ -214,110 +236,20 @@ struct PlaceDetailView: View {
     }
 }
 
-extension GeoPoint {
-    var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+extension PlaceDetailView {
+    fileprivate func spendRow(_ item: SpendItem) -> some View {
+        let t = store.transactions[item.id]
+        return HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t?.title ?? "Purchase").font(AppTypography.subheadline).lineLimit(1)
+                Text(item.date.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(AppColors.secondaryText)
+            }
+            Spacer()
+            Text(MoneyStore.format(item.amount, currency: "COP")).font(AppTypography.subheadline.monospacedDigit())
+        }
+    }
 }
 
-struct PlaceEditorView: View {
-    @Environment(MobilityStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-
-    let place: PersistedPlace?
-    let center: GeoPoint
-
-    @State private var name: String
-    @State private var icon: String
-    @State private var color: CategoryColor
-    @State private var radius: Double
-    @State private var confirmDelete = false
-
-    init(place: PersistedPlace?, center: GeoPoint, suggestedName: String?) {
-        self.place = place
-        self.center = center
-        _name = State(initialValue: place?.name ?? "")
-        _icon = State(initialValue: place?.icon ?? "mappin")
-        _color = State(initialValue: CategoryColor(rawValue: place?.colorToken ?? "") ?? .blue)
-        _radius = State(initialValue: place?.radius ?? 150)
-        self.suggestedName = suggestedName
-    }
-
-    private let suggestedName: String?
-
-    var body: some View {
-        Form {
-            Section {
-                Map(position: .constant(.region(MKCoordinateRegion(center: center.coordinate, latitudinalMeters: radius * 5, longitudinalMeters: radius * 5)))) {
-                    MapCircle(center: center.coordinate, radius: radius)
-                        .foregroundStyle(color.color.opacity(0.25))
-                        .stroke(color.color, lineWidth: 2)
-                }
-                .frame(height: 180)
-                .listRowInsets(EdgeInsets())
-                VStack(alignment: .leading) {
-                    Text("Radius: \(Int(radius)) m").font(AppTypography.subheadline)
-                    Slider(value: $radius, in: 50...500, step: 25)
-                }
-            } footer: {
-                if let suggestedName { Text("Near \(suggestedName)") }
-            }
-
-            Section {
-                HStack(spacing: AppSpacing.md) {
-                    CategoryBadge(icon: icon, tint: color.color, size: 40)
-                    TextField("Name (Home, Work, Gym…)", text: $name).font(AppTypography.headline)
-                }
-            }
-
-            Section("Color") {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: AppSpacing.md) {
-                    ForEach(CategoryColor.allCases) { token in
-                        Circle().fill(token.color.gradient).frame(width: 32, height: 32)
-                            .overlay { if token == color { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white) } }
-                            .onTapGesture { color = token }
-                    }
-                }
-                .padding(.vertical, AppSpacing.xs)
-            }
-
-            Section("Icon") {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: AppSpacing.md) {
-                    ForEach(PlaceIcons.all, id: \.self) { symbol in
-                        Image(systemName: symbol)
-                            .font(.title3)
-                            .frame(width: 40, height: 40)
-                            .foregroundStyle(symbol == icon ? .white : AppColors.primaryText)
-                            .background(symbol == icon ? AnyShapeStyle(color.color.gradient) : AnyShapeStyle(AppColors.surface), in: RoundedRectangle(cornerRadius: 10))
-                            .onTapGesture { icon = symbol }
-                    }
-                }
-                .padding(.vertical, AppSpacing.xs)
-            }
-
-            if let place {
-                Section {
-                    Button("Delete Place", role: .destructive) { confirmDelete = true }
-                } footer: {
-                    Text("Your visits stay; they show up as suggestions again.")
-                }
-                .confirmationDialog("Delete “\(place.name)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                    Button("Delete", role: .destructive) {
-                        store.deletePlace(place)
-                        dismiss()
-                    }
-                }
-            }
-        }
-        .navigationTitle(place == nil ? "Name This Place" : "Edit Place")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
-                    store.savePlace(place, name: name.trimmingCharacters(in: .whitespaces), icon: icon, color: color.rawValue, center: center, radius: radius)
-                    dismiss()
-                }
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-    }
+extension GeoPoint {
+    var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 }

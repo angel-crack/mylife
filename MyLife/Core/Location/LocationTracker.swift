@@ -35,6 +35,8 @@ final class LocationTracker: NSObject {
 
     private static let enabledKey = "locationTrackingEnabled"
     var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
+    /// Last location iOS knows (no new GPS fix is requested).
+    var lastKnownLocation: CLLocation? { manager.location }
     var hasAlways: Bool { authorization == .authorizedAlways }
 
     override private init() {

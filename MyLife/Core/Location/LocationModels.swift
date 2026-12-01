@@ -47,6 +47,9 @@ final class PersistedPlace {
     var longitude: Double
     var radius: Double
     var createdAt: Date
+    /// Purchases made while you were here that weren't yours or weren't here
+    /// (someone else paying with your card). Optional so older stores migrate.
+    var unlinkedTransactionIds: [String]?
 
     init(id: UUID = UUID(), name: String, icon: String, colorToken: String, latitude: Double, longitude: Double, radius: Double) {
         self.id = id
