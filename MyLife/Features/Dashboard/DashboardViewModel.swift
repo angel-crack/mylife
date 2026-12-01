@@ -36,6 +36,8 @@ final class DashboardViewModel: HabitProgressStore {
 
     func setValue(for habit: Habit, date: Date, value: Double) {
         guard let habitIndex = habits.firstIndex(where: { $0.id == habit.id }) else { return }
+        // A new day since the habits were loaded: add the missing days first.
+        habits[habitIndex] = habits[habitIndex].rolledForward()
         guard let dayIndex = habits[habitIndex].history.firstIndex(where: { Calendar.current.isDate($0.date, inSameDayAs: date) }) else { return }
         habits[habitIndex].history[dayIndex].value = value
         try? habitRepository.save(habits[habitIndex])

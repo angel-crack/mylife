@@ -46,8 +46,10 @@ struct HabitHeatmapGrid: View {
     /// placeholder columns prepended to reach `totalColumns`.
     private var gridColumns: [[HabitDayRecord?]] {
         let calendar = Calendar.current
-        var padded: [HabitDayRecord?] = habit.history
-        if let firstDate = habit.history.first?.date {
+        // The grid shows the last 30 days (the history keeps growing day by day).
+        let recent = Array(habit.history.suffix(30))
+        var padded: [HabitDayRecord?] = recent
+        if let firstDate = recent.first?.date {
             let weekday = calendar.component(.weekday, from: firstDate)
             let leadingPadding = (weekday - calendar.firstWeekday + 7) % 7
             padded = Array(repeating: nil, count: leadingPadding) + padded

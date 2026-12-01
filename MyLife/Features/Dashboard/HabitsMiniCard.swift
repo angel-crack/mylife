@@ -2,7 +2,8 @@
 //  HabitsMiniCard.swift
 //  MyLife
 //
-//  Today's habits on the Dashboard, marked right there:
+//  Today's pending habits on the Dashboard (completed ones leave the card),
+//  4 per page, swipe sideways for the next page. Marked right there:
 //  • yes/no → tap toggles done;
 //  • small counts (8 glasses) → each tap adds one, the icon fills up 1/8 at a time;
 //  • time or big amounts → tap completes; long press opens a quick input.
@@ -23,6 +24,9 @@ struct HabitsMiniCard: View {
 
     private let pageSize = 4
 
+    /// Not completed yet today; completed ones drop off the card.
+    private var pending: [Habit] { habits.filter { !$0.isCompletedToday } }
+
     var body: some View {
         AppCard(fillsHeight: true) {
             header
@@ -31,10 +35,16 @@ struct HabitsMiniCard: View {
                     .font(AppTypography.subheadline)
                     .foregroundStyle(AppColors.secondaryText)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if pending.isEmpty {
+                VStack(spacing: AppSpacing.xs) {
+                    Image(systemName: "checkmark.seal.fill").font(.title).foregroundStyle(.teal)
+                    Text("All done").font(AppTypography.subheadline.weight(.semibold))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 GeometryReader { proxy in
-                    ScrollView(.vertical, showsIndicators: false) {
-                        LazyVStack(spacing: 0) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 0) {
                             ForEach(pages.indices, id: \.self) { index in
                                 grid(pages[index], size: proxy.size)
                                     .frame(width: proxy.size.width, height: proxy.size.height)
@@ -44,10 +54,21 @@ struct HabitsMiniCard: View {
                         .scrollTargetLayout()
                     }
                     .scrollTargetBehavior(.paging)
-                    .scrollPosition(id: Binding(get: { page }, set: { page = $0 ?? 0 }))
+                    .scrollPosition(id: Binding(get: { min(page, max(pages.count - 1, 0)) }, set: { page = $0 ?? 0 }))
+                }
+                if pages.count > 1 {
+                    HStack(spacing: 5) {
+                        ForEach(pages.indices, id: \.self) { i in
+                            Circle()
+                                .fill(i == min(page, pages.count - 1) ? AppColors.primaryText : AppColors.secondaryText.opacity(0.35))
+                                .frame(width: 5, height: 5)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
                 }
             }
         }
+        .animation(.snappy, value: pending.map(\.id))
         .sheet(item: $quickInput) { habit in
             HabitQuickInputSheet(habitId: habit.id, store: habitStore)
                 .presentationDetents([.height(380), .medium])
@@ -66,11 +87,6 @@ struct HabitsMiniCard: View {
                 Text(progressText)
                     .font(AppTypography.subheadline.weight(.semibold).monospacedDigit())
                     .foregroundStyle(AppColors.primaryText)
-                if pages.count > 1 {
-                    Text("\(page + 1)/\(pages.count)")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(AppColors.secondaryText)
-                }
             }
         }
         .buttonStyle(.plain)
@@ -97,7 +113,8 @@ struct HabitsMiniCard: View {
     }
 
     private var pages: [[Habit]] {
-        stride(from: 0, to: habits.count, by: pageSize).map { Array(habits[$0..<min($0 + pageSize, habits.count)]) }
+        let items = pending
+        return stride(from: 0, to: items.count, by: pageSize).map { Array(items[$0..<min($0 + pageSize, items.count)]) }
     }
 
     private func tap(_ habit: Habit) {
@@ -127,7 +144,7 @@ private struct HabitCell: View {
         let color = habit.colorToken.color
         let progress = habit.progressToday
         let done = habit.isCompletedToday
-        Button(action: onTap) {
+        Group {
             VStack(spacing: 2) {
                 FillingIcon(icon: habit.icon, color: color, progress: progress)
                     .font(.system(size: 24, weight: .semibold))
@@ -151,11 +168,13 @@ private struct HabitCell: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+        .onTapGesture(perform: onTap)
+        .onLongPressGesture(minimumDuration: 0.45) {
             Haptics.rigid()
             onLongPress()
-        })
+        }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "More options", onLongPress)
         .accessibilityLabel("\(habit.name), \(caption)")
         .accessibilityHint("Tap to log, touch and hold for more")
     }

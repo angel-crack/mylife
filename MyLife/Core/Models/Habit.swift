@@ -210,3 +210,24 @@ extension Habit {
         tapBehavior == .complete && ["s", "sec", "secs", "second", "seconds", "min", "mins", "minute", "minutes", "h", "hr", "hrs", "hour", "hours"].contains(unit?.lowercased() ?? "")
     }
 }
+
+extension Habit {
+    /// The history extended with empty days up to today. Histories are created
+    /// with the habit and don't grow by themselves, so without this "today"
+    /// would still be the day the habit was created.
+    func rolledForward(to now: Date = Date(), calendar: Calendar = .current) -> Habit {
+        let today = calendar.startOfDay(for: now)
+        var habit = self
+        guard let last = history.last.map({ calendar.startOfDay(for: $0.date) }) else {
+            habit.history = [HabitDayRecord(date: today, value: 0)]
+            return habit
+        }
+        guard last < today else { return self }
+        var day = last
+        while day < today {
+            day = calendar.date(byAdding: .day, value: 1, to: day)!
+            habit.history.append(HabitDayRecord(date: day, value: 0))
+        }
+        return habit
+    }
+}

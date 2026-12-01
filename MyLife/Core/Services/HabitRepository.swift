@@ -14,9 +14,14 @@ final class HabitRepository {
         self.modelContext = modelContext
     }
 
+    /// Habits with their history extended to today (new days saved as empty records).
     func fetchHabits() throws -> [Habit] {
         let records = try modelContext.fetch(FetchDescriptor<PersistedHabit>())
-        return records.compactMap(\.habit)
+        let stored = records.compactMap(\.habit)
+        let current = stored.map { $0.rolledForward() }
+        let grown = zip(stored, current).filter { $0.history.count != $1.history.count }.map(\.1)
+        if !grown.isEmpty { try save(grown) }
+        return current
     }
 
     func save(_ habit: Habit) throws {
