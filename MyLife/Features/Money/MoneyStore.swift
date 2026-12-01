@@ -43,6 +43,7 @@ final class MoneyStore {
     private(set) var duplicateGroups: [DuplicateGroup] = []
     private(set) var settings = MoneySettings()
     private(set) var fixedExpenses: [FixedExpense] = []
+    private(set) var wallets: [Wallet] = []
     /// The last delete or merge, offered for undo for a few seconds.
     private(set) var lastRemoval: Removal?
     private(set) var isLoading = false
@@ -74,7 +75,10 @@ final class MoneyStore {
     // MARK: Filtering
 
     func filtered(_ filter: MoneyFilter) -> [RemoteTransaction] {
-        let items = transactions.filter { filter.matches($0, calendar: calendar) }
+        let items = transactions.filter {
+            filter.matches($0, calendar: calendar)
+                && (filter.walletIds.isEmpty || filter.walletIds.contains(walletId(for: $0) ?? MoneyFilter.noWallet))
+        }
         return items.sorted { filter.newestFirst ? $0.date > $1.date : $0.date < $1.date }
     }
 
@@ -128,8 +132,9 @@ final class MoneyStore {
             async let dups = api.duplicates()
             async let sets = api.moneySettings()
             async let fixed = api.fixedExpenses()
+            async let wals = api.wallets()
             (transactions, categories, rules, duplicateGroups) = try await (txs, cats, rls, dups)
-            (settings, fixedExpenses) = try await (sets, fixed)
+            (settings, fixedExpenses, wallets) = try await (sets, fixed, wals)
             errorMessage = nil
             if let eventRepository {
                 _ = try? TransactionEventRecorder.record(transactions, in: eventRepository)
@@ -277,6 +282,74 @@ final class MoneyStore {
         let ok = await run { settings = try await api.saveMoneySettings(new) }
         if !ok { settings = previous }
         return ok
+    }
+
+    // MARK: Wallets
+
+    /// The wallet a transaction belongs to: chosen by hand, else cash for entries made
+    /// by hand, else the wallet whose sources match it (a card or SMS sender beats a
+    /// whole bank, so "Occidente credit card" wins over "Occidente").
+    func walletId(for t: RemoteTransaction) -> String? {
+        if let id = t.walletId, wallets.contains(where: { $0.id == id }) { return id }
+        if t.isManual { return wallets.first(where: \.isCash)?.id }
+        var best: (score: Int, id: String)?
+        for wallet in wallets where !wallet.isCash {
+            for source in wallet.sources {
+                let score: Int
+                switch source.field {
+                case .instrumentLast4: score = t.instrumentLast4.map { $0.hasSuffix(source.value.suffix(4)) } == true ? 2 : 0
+                case .sender: score = t.sender == source.value ? 2 : 0
+                case .institution: score = t.institution?.caseInsensitiveCompare(source.value) == .orderedSame ? 1 : 0
+                }
+                if score > (best?.score ?? 0) { best = (score, wallet.id) }
+            }
+        }
+        return best?.id
+    }
+
+    func wallet(id: String?) -> Wallet? {
+        guard let id else { return nil }
+        return wallets.first { $0.id == id }
+    }
+
+    struct DetectedSource: Identifiable, Hashable {
+        let source: Wallet.Source
+        let institution: String?
+        let count: Int
+        let lastSeen: Date
+        var id: String { "\(source.field.rawValue):\(source.value)" }
+    }
+
+    /// Banks, cards/accounts and SMS senders seen in the loaded bank messages,
+    /// with how many messages and when the last one arrived.
+    var detectedSources: [DetectedSource] {
+        var acc: [Wallet.Source: (inst: String?, count: Int, last: Date)] = [:]
+        func add(_ s: Wallet.Source, _ inst: String?, _ date: Date) {
+            let cur = acc[s] ?? (inst, 0, .distantPast)
+            acc[s] = (cur.inst ?? inst, cur.count + 1, max(cur.last, date))
+        }
+        for t in transactions where !t.isManual {
+            if let inst = t.institution { add(.init(field: .institution, value: inst), inst, t.receivedAt) }
+            if let last4 = t.instrumentLast4 { add(.init(field: .instrumentLast4, value: String(last4.suffix(4))), t.institution, t.receivedAt) }
+            if let sender = t.sender { add(.init(field: .sender, value: sender), t.institution, t.receivedAt) }
+        }
+        return acc.map { DetectedSource(source: $0.key, institution: $0.value.inst, count: $0.value.count, lastSeen: $0.value.last) }
+            .sorted { ($0.source.field.rawValue, -$0.count) < ($1.source.field.rawValue, -$1.count) }
+    }
+
+    func saveWallet(id: String?, _ draft: WalletDraft) async -> Bool {
+        await run {
+            let saved = try await api.saveWallet(id: id, draft)
+            wallets.removeAll { $0.id == saved.id }
+            wallets.append(saved)
+        }
+    }
+
+    func deleteWallet(_ wallet: Wallet) async {
+        await run {
+            try await api.deleteWallet(id: wallet.id)
+            await load()
+        }
     }
 
     // MARK: Fixed expenses

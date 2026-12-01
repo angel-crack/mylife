@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from .auth import TokenVerifier
 from .config import get_settings
 from .db import connect, ensure_indexes
-from .routers import categories, health, money, rules, transactions
+from .routers import categories, health, money, rules, transactions, wallets
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("mylife")
@@ -39,6 +39,7 @@ def create_app() -> FastAPI:
     app.include_router(rules.router)
     app.include_router(money.router)
     app.include_router(money.fixed_router)
+    app.include_router(wallets.router)
     return app
 
 

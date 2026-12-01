@@ -59,6 +59,7 @@ struct MoneyFilter: Equatable {
     enum Direction: String, CaseIterable { case all, out, `in` }
 
     static let uncategorized = "__none__"
+    static let noWallet = "__nowallet__"
 
     var period: MoneyPeriod = .thisMonth
     var text = ""
@@ -67,6 +68,8 @@ struct MoneyFilter: Equatable {
     var categoryIds: Set<String> = []
     /// Empty = every bank. "Cash" is the bank of entries made by hand.
     var institutions: Set<String> = []
+    /// Empty = every wallet. `noWallet` stands for "not in any wallet". Matched by MoneyStore.
+    var walletIds: Set<String> = []
     var minAmount: Int?  // minor units
     var maxAmount: Int?
     var onlyNeedsReview = false
@@ -76,7 +79,7 @@ struct MoneyFilter: Equatable {
 
     /// How many filters besides period, text and order are on (for the badge).
     var activeCount: Int {
-        [direction != .all, !categoryIds.isEmpty, !institutions.isEmpty, minAmount != nil || maxAmount != nil,
+        [direction != .all, !categoryIds.isEmpty, !institutions.isEmpty, !walletIds.isEmpty, minAmount != nil || maxAmount != nil,
          onlyNeedsReview, onlyDuplicates, hideExcluded].filter { $0 }.count
     }
 

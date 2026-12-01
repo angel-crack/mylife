@@ -48,6 +48,10 @@ struct MoneyFilterBar: View {
             let names = filter.categoryIds.map { $0 == MoneyFilter.uncategorized ? "Uncategorized" : (store.category(id: $0)?.name ?? "?") }.sorted()
             out.append(.init(label: names.count == 1 ? names[0] : "\(names.count) categories") { filter.categoryIds = [] })
         }
+        if !filter.walletIds.isEmpty {
+            let names = filter.walletIds.map { $0 == MoneyFilter.noWallet ? "No wallet" : (store.wallet(id: $0)?.name ?? "?") }.sorted()
+            out.append(.init(label: names.count == 1 ? names[0] : "\(names.count) wallets") { filter.walletIds = [] })
+        }
         if !filter.institutions.isEmpty {
             let names = filter.institutions.sorted()
             out.append(.init(label: names.count == 1 ? names[0] : "\(names.count) banks") { filter.institutions = [] })
@@ -124,6 +128,21 @@ struct MoneyFilterSheet: View {
                     CurrencyTextField("Max", text: $maxText)
                 }
                 .font(AppTypography.body.monospacedDigit())
+            }
+
+            if !store.wallets.isEmpty {
+                Section {
+                    ForEach(store.wallets) { wallet in
+                        toggleRow(wallet.name, icon: wallet.icon, tint: wallet.tint,
+                                  isOn: filter.walletIds.contains(wallet.id)) { toggle(&filter.walletIds, wallet.id) }
+                    }
+                    toggleRow("No wallet", icon: "questionmark", tint: .gray,
+                              isOn: filter.walletIds.contains(MoneyFilter.noWallet)) { toggle(&filter.walletIds, MoneyFilter.noWallet) }
+                } header: {
+                    Text("Wallets")
+                } footer: {
+                    Text("None selected shows all.")
+                }
             }
 
             Section {

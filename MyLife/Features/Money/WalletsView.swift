@@ -1,0 +1,355 @@
+//
+//  WalletsView.swift
+//  MyLife
+//
+//  Wallets: money in and out of each (a bank, a card, cash) in the chosen
+//  period, their sources and whether messages from them are still arriving.
+//
+
+import SwiftUI
+
+enum WalletIcons {
+    static let all = ["building.columns.fill", "creditcard.fill", "banknote.fill", "wallet.bifold.fill", "dollarsign.circle.fill",
+                      "iphone", "bag.fill", "house.fill", "briefcase.fill", "giftcard.fill", "bitcoinsign.circle.fill", "eurosign.circle.fill"]
+}
+
+extension Wallet {
+    var tint: Color { (CategoryColor(rawValue: color) ?? .blue).color }
+}
+
+struct WalletsView: View {
+    @Environment(MoneyStore.self) private var store
+    let period: MoneyPeriod
+    @State private var creating: WalletDraft?
+
+    var body: some View {
+        let inPeriod = store.transactions.filter { MoneyFilter(period: period).matches($0) && $0.counts }
+        List {
+            Section {
+                Text("\(period.label) · money in and out of each wallet").font(AppTypography.caption).foregroundStyle(AppColors.secondaryText)
+            }
+            ForEach(store.wallets) { wallet in
+                let items = inPeriod.filter { store.walletId(for: $0) == wallet.id }
+                NavigationLink { WalletDetailView(walletId: wallet.id, period: period) } label: {
+                    WalletRow(wallet: wallet, items: items)
+                }
+            }
+            let unassigned = inPeriod.filter { store.walletId(for: $0) == nil }
+            if !unassigned.isEmpty {
+                Section {
+                    WalletRow(wallet: nil, items: unassigned)
+                } footer: {
+                    Text("Movements no wallet claims. Add their bank, card or sender to a wallet.")
+                }
+            }
+
+            let suggestions = suggestedWallets
+            if !suggestions.isEmpty {
+                Section("Suggested") {
+                    ForEach(suggestions, id: \.name) { draft in
+                        Button {
+                            creating = draft
+                        } label: {
+                            Label("Create “\(draft.name)” from \(draft.sources.count) source\(draft.sources.count == 1 ? "" : "s")", systemImage: "plus.circle")
+                        }
+                    }
+                    if !store.wallets.contains(where: \.isCash) {
+                        Button { creating = WalletDraft(name: "Efectivo", kind: "cash", icon: "banknote.fill", color: "green", sources: []) } label: {
+                            Label("Create a Cash wallet", systemImage: "plus.circle")
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Wallets")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { creating = WalletDraft(name: "", kind: "bank", icon: "building.columns.fill", color: "blue", sources: []) } label: { Image(systemName: "plus") }
+            }
+        }
+        .sheet(item: Binding(get: { creating.map(IdentifiedDraft.init) }, set: { creating = $0?.draft })) { item in
+            NavigationStack { WalletEditor(walletId: nil, draft: item.draft) }
+        }
+    }
+
+    /// One wallet per bank seen in your messages that no wallet covers yet, with its cards.
+    private var suggestedWallets: [WalletDraft] {
+        let covered = Set(store.wallets.flatMap(\.sources))
+        let detected = store.detectedSources
+        return detected.filter { $0.source.field == .institution && !covered.contains($0.source) }.map { bank in
+            let cards = detected.filter { $0.source.field == .instrumentLast4 && $0.institution == bank.source.value }.map(\.source)
+            return WalletDraft(name: bank.source.value.replacingOccurrences(of: "Banco de ", with: ""), kind: "bank",
+                               icon: "building.columns.fill", color: "blue", sources: [bank.source] + cards)
+        }
+    }
+}
+
+private struct IdentifiedDraft: Identifiable {
+    let draft: WalletDraft
+    var id: String { draft.name + draft.kind }
+}
+
+private struct WalletRow: View {
+    let wallet: Wallet?
+    let items: [RemoteTransaction]
+
+    var body: some View {
+        let out = items.filter(\.isOutgoing).reduce(Decimal(0)) { $0 + ($1.amount ?? 0) }
+        let into = items.filter { !$0.isOutgoing }.reduce(Decimal(0)) { $0 + ($1.amount ?? 0) }
+        HStack(spacing: AppSpacing.md) {
+            CategoryBadge(icon: wallet?.icon ?? "questionmark", tint: wallet?.tint ?? .gray, size: 38)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(wallet?.name ?? "No wallet").font(AppTypography.headline)
+                Text(subtitle).font(AppTypography.caption).foregroundStyle(AppColors.secondaryText).lineLimit(1)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("−" + MoneyStore.format(out, currency: "COP")).font(AppTypography.subheadline.weight(.semibold).monospacedDigit())
+                if into > 0 {
+                    Text("+" + MoneyStore.format(into, currency: "COP")).font(AppTypography.caption.monospacedDigit()).foregroundStyle(AppColors.positive)
+                }
+            }
+        }
+    }
+
+    private var subtitle: String {
+        guard let wallet else { return "\(items.count) movements" }
+        if wallet.isCash { return "Cash · \(items.count) movements" }
+        let sources = wallet.sources.map(\.label).joined(separator: ", ")
+        return "\(items.count) movements · \(sources.isEmpty ? "no sources yet" : sources)"
+    }
+}
+
+struct WalletDetailView: View {
+    @Environment(MoneyStore.self) private var store
+    let walletId: String
+    let period: MoneyPeriod
+    @State private var editing = false
+
+    var body: some View {
+        if let wallet = store.wallet(id: walletId) {
+            let items = store.transactions
+                .filter { MoneyFilter(period: period).matches($0) && store.walletId(for: $0) == wallet.id }
+                .sorted { $0.date > $1.date }
+            List {
+                Section {
+                    WalletRow(wallet: wallet, items: items.filter(\.counts))
+                } header: {
+                    Text(period.label)
+                }
+                if !wallet.isCash {
+                    Section {
+                        SourceHealthList(sources: wallet.sources)
+                    } header: {
+                        Text("Sources")
+                    } footer: {
+                        Text("When a source stops getting new messages, check its Shortcuts automation.")
+                    }
+                }
+                Section("Movements") {
+                    if items.isEmpty {
+                        Text("Nothing in this period.").foregroundStyle(AppColors.secondaryText)
+                    }
+                    ForEach(items) { t in
+                        NavigationLink { TransactionDetailView(transactionId: t.id) } label: {
+                            TransactionRow(transaction: t, category: store.category(id: t.categoryId))
+                        }
+                    }
+                }
+            }
+            .navigationTitle(wallet.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .primaryAction) { Button("Edit") { editing = true } } }
+            .sheet(isPresented: $editing) {
+                NavigationStack {
+                    WalletEditor(walletId: wallet.id, draft: WalletDraft(name: wallet.name, kind: wallet.kind, icon: wallet.icon, color: wallet.color, sources: wallet.sources))
+                }
+            }
+        } else {
+            EmptyStateView(symbolName: "wallet.bifold", title: "Wallet not found", message: "It may have been deleted.")
+        }
+    }
+}
+
+/// Each source with how many messages and when the last one arrived.
+private struct SourceHealthList: View {
+    @Environment(MoneyStore.self) private var store
+    let sources: [Wallet.Source]
+
+    var body: some View {
+        let detected = Dictionary(uniqueKeysWithValues: store.detectedSources.map { ($0.source, $0) })
+        if sources.isEmpty {
+            Text("No sources yet. Edit the wallet to add its bank or cards.").foregroundStyle(AppColors.secondaryText)
+        }
+        ForEach(sources, id: \.self) { source in
+            let d = detected[source]
+            let stale = d.map { Date().timeIntervalSince($0.lastSeen) > 3 * 86_400 } ?? true
+            HStack {
+                Image(systemName: stale ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                    .foregroundStyle(stale ? AppColors.warning : AppColors.positive)
+                Text(source.label)
+                Spacer()
+                Text(d.map { "\($0.count) · last \($0.lastSeen.formatted(.relative(presentation: .named)))" } ?? "no messages yet")
+                    .font(AppTypography.caption)
+                    .foregroundStyle(AppColors.secondaryText)
+            }
+        }
+    }
+}
+
+struct WalletEditor: View {
+    @Environment(MoneyStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let walletId: String?
+    @State var draft: WalletDraft
+    @State private var newField: Wallet.Source.Field = .instrumentLast4
+    @State private var newValue = ""
+    @State private var confirmDelete = false
+    @State private var copied: String?
+
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: AppSpacing.md) {
+                    CategoryBadge(icon: draft.icon, tint: (CategoryColor(rawValue: draft.color) ?? .blue).color, size: 40)
+                    TextField("Name (Bancolombia, Efectivo…)", text: $draft.name).font(AppTypography.headline)
+                }
+                Picker("Type", selection: $draft.kind) {
+                    Text("Bank or card").tag("bank")
+                    Text("Cash").tag("cash")
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section("Look") {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: AppSpacing.md) {
+                    ForEach(WalletIcons.all, id: \.self) { symbol in
+                        Image(systemName: symbol).font(.title3).frame(width: 40, height: 40)
+                            .foregroundStyle(symbol == draft.icon ? .white : AppColors.primaryText)
+                            .background(symbol == draft.icon ? AnyShapeStyle((CategoryColor(rawValue: draft.color) ?? .blue).color.gradient) : AnyShapeStyle(AppColors.surface), in: RoundedRectangle(cornerRadius: 10))
+                            .onTapGesture { draft.icon = symbol }
+                    }
+                    ForEach(CategoryColor.allCases) { token in
+                        Circle().fill(token.color.gradient).frame(width: 30, height: 30)
+                            .overlay { if token.rawValue == draft.color { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white) } }
+                            .onTapGesture { draft.color = token.rawValue }
+                    }
+                }
+                .padding(.vertical, AppSpacing.xs)
+            }
+
+            if draft.kind == "bank" {
+                Section {
+                    ForEach(store.detectedSources) { d in
+                        let on = draft.sources.contains(d.source)
+                        Button {
+                            if on { draft.sources.removeAll { $0 == d.source } } else { draft.sources.append(d.source) }
+                        } label: {
+                            HStack {
+                                Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? AppColors.accent : AppColors.secondaryText)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(d.source.label).foregroundStyle(AppColors.primaryText)
+                                    Text("\(d.institution.map { $0 + " · " } ?? "")\(d.count) messages · last \(d.lastSeen.formatted(.relative(presentation: .named)))")
+                                        .font(AppTypography.caption).foregroundStyle(AppColors.secondaryText)
+                                }
+                            }
+                        }
+                    }
+                    ForEach(draft.sources.filter { s in !store.detectedSources.contains { $0.source == s } }, id: \.self) { s in
+                        HStack {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(AppColors.accent)
+                            Text(s.label)
+                            Spacer()
+                            Button(role: .destructive) { draft.sources.removeAll { $0 == s } } label: { Image(systemName: "minus.circle") }
+                        }
+                    }
+                    HStack {
+                        Picker("", selection: $newField) {
+                            Text("Bank").tag(Wallet.Source.Field.institution)
+                            Text("Card ending").tag(Wallet.Source.Field.instrumentLast4)
+                            Text("SMS sender").tag(Wallet.Source.Field.sender)
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        TextField("Value", text: $newValue).autocorrectionDisabled()
+                        Button("Add") {
+                            draft.sources.append(.init(field: newField, value: newValue.trimmingCharacters(in: .whitespaces)))
+                            newValue = ""
+                        }
+                        .disabled(newValue.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                } header: {
+                    Text("Sources")
+                } footer: {
+                    Text("A movement goes to this wallet when its bank, card or SMS sender matches. A card or sender beats a whole bank, so you can have one wallet per card.")
+                }
+
+                shortcutSetup
+            }
+
+            if let walletId, let wallet = store.wallet(id: walletId) {
+                Section {
+                    Button("Delete Wallet", role: .destructive) { confirmDelete = true }
+                } footer: {
+                    Text("Movements stay; they just aren't in this wallet anymore.")
+                }
+                .confirmationDialog("Delete “\(wallet.name)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                    Button("Delete", role: .destructive) {
+                        Task {
+                            await store.deleteWallet(wallet)
+                            dismiss()
+                        }
+                    }
+                }
+            }
+            if let error = store.errorMessage {
+                Section { Text(error).foregroundStyle(AppColors.negative).font(AppTypography.caption) }
+            }
+        }
+        .navigationTitle(walletId == nil ? "New Wallet" : "Edit Wallet")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    var d = draft
+                    d.name = d.name.trimmingCharacters(in: .whitespaces)
+                    if d.kind == "cash" { d.sources = [] }
+                    Task { if await store.saveWallet(id: walletId, d) { dismiss() } }
+                }
+                .disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+    }
+
+    /// iOS doesn't let apps create or read automations, so: the exact steps, the
+    /// text to paste, and a button to open Shortcuts.
+    private var shortcutSetup: some View {
+        let banks = draft.sources.filter { $0.field == .institution }.map(\.value)
+        let keyword = banks.first.map { $0.replacingOccurrences(of: "Banco de ", with: "") } ?? draft.name
+        return Section {
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                Text("1. Shortcuts → Automation → + → Message")
+                Text("2. Message Contains: **\(keyword)** · Run Immediately")
+                Text("3. Add action **Report Transaction** (MyLife) · Message: Shortcut Input → Content")
+            }
+            .font(AppTypography.caption)
+            Button {
+                UIPasteboard.general.string = keyword
+                copied = keyword
+            } label: {
+                Label(copied == keyword ? "Copied “\(keyword)”" : "Copy “\(keyword)”", systemImage: "doc.on.doc")
+            }
+            Button {
+                if let url = URL(string: "shortcuts://") { UIApplication.shared.open(url) }
+            } label: {
+                Label("Open Shortcuts", systemImage: "arrow.up.forward.app")
+            }
+        } header: {
+            Text("Get messages from this bank")
+        } footer: {
+            Text("iOS doesn't let apps create or read Shortcuts automations, so this one is set up by hand once. The Sources list above shows when the last message arrived, so you'll know it's working.")
+        }
+    }
+}

@@ -130,6 +130,20 @@ struct TransactionDetailView: View {
                 Button { creatingRule = true } label: {
                     Label("Create Rule…", systemImage: "wand.and.stars")
                 }
+                if !store.wallets.isEmpty {
+                    Picker(selection: Binding(
+                        get: { t.walletId },
+                        set: { id in
+                            let w: TransactionEdit.Category = if let id { .set(id) } else { .clear }
+                            Task { await store.update(t, TransactionEdit(wallet: w)) }
+                        }
+                    )) {
+                        Text(store.wallet(id: store.walletId(for: t)).map { "Automatic (\($0.name))" } ?? "Automatic (none)").tag(String?.none)
+                        ForEach(store.wallets) { w in Text(w.name).tag(Optional(w.id)) }
+                    } label: {
+                        Label("Wallet", systemImage: "wallet.bifold")
+                    }
+                }
                 if t.isOutgoing, !store.fixedExpenses.isEmpty {
                     Picker(selection: Binding(
                         get: { t.fixedExpenseId },

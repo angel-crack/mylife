@@ -15,6 +15,7 @@ from ..ingest import store_message
 from ..rules import categorize
 from ..rules import conditions_match
 from .rules import Condition
+from .wallets import check_wallet
 
 router = APIRouter(prefix="/v1/transactions", tags=["transactions"])
 
@@ -41,6 +42,8 @@ class TransactionPatch(BaseModel):
     description: str | None = Field(default=None, min_length=1, max_length=120)
     # Pays this fixed expense (null unlinks).
     fixedExpenseId: str | None = None
+    # Put in this wallet by hand (null: back to matching by sources).
+    walletId: str | None = None
 
 
 class TransactionOut(BaseModel):
@@ -68,6 +71,8 @@ class TransactionOut(BaseModel):
     categorySource: str | None = None  # "rule" or "manual"
     # The fixed expense this transaction pays (set by a rule or by hand).
     fixedExpenseId: str | None = None
+    # Wallet chosen by hand (otherwise the app matches it by the wallets' sources).
+    walletId: str | None = None
     # Possible duplicates share a dupGroup while dupStatus is "suspected".
     dupGroup: str | None = None
     dupStatus: str | None = None
@@ -203,6 +208,8 @@ class ManualIn(BaseModel):
     categoryId: str | None = None
     note: str | None = Field(default=None, max_length=1000)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
+    # Which cash wallet it came out of / went into.
+    walletId: str | None = None
 
 
 def _manual_kind(direction: str) -> str:
@@ -244,6 +251,9 @@ async def create_manual(
         "note": data.note,
         "createdAt": now,
     }
+    await check_wallet(request, principal.sub, data.walletId)
+    if data.walletId:
+        doc["walletId"] = data.walletId
     if data.categoryId:
         if await db.categories.count_documents({"_id": data.categoryId, "ownerSub": principal.sub}, limit=1) == 0:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unknown category")
@@ -322,6 +332,13 @@ async def update_transaction(transaction_id: str, patch: TransactionPatch, princ
             if await db.fixedExpenses.count_documents({"_id": fixed_id, "ownerSub": principal.sub}, limit=1) == 0:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unknown fixed expense")
             update["$set"]["fixedExpenseId"] = fixed_id
+    if "walletId" in changes:
+        wallet_id = changes.pop("walletId")
+        if wallet_id is None:
+            update.setdefault("$unset", {})["walletId"] = ""
+        else:
+            await check_wallet(request, principal.sub, wallet_id)
+            update["$set"]["walletId"] = wallet_id
     for key in ("amountMinor", "direction", "occurredAt"):
         if changes.get(key) is None:
             changes.pop(key, None)  # these can be set, not cleared

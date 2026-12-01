@@ -68,6 +68,9 @@ struct MoneyView: View {
                                 Label(store.duplicateGroups.isEmpty ? "Duplicates" : "Duplicates (\(store.duplicateGroups.count))", systemImage: "link")
                             }
                             Divider()
+                            NavigationLink { WalletsView(period: period) } label: {
+                                Label("Wallets", systemImage: "wallet.bifold")
+                            }
                             NavigationLink { FixedExpensesView(period: period.budgetPeriod ?? store.currentPeriod) } label: {
                                 Label("Fixed Expenses", systemImage: "pin")
                             }

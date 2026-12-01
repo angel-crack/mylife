@@ -17,6 +17,7 @@ struct ManualEntryView: View {
     @State private var date = Date()
     @State private var categoryId: String?
     @State private var note = ""
+    @State private var walletId: String?
     @State private var isSaving = false
     @FocusState private var amountFocused: Bool
 
@@ -41,6 +42,12 @@ struct ManualEntryView: View {
             Section {
                 TextField(direction == "out" ? "What was it? (e.g. Taxi, Almuerzo)" : "From? (e.g. Venta, Préstamo)", text: $description)
                 DatePicker("When", selection: $date, in: ...Date())
+                if !store.wallets.isEmpty {
+                    Picker("Wallet", selection: $walletId) {
+                        Text("Default").tag(String?.none)
+                        ForEach(store.wallets.sorted { ($0.isCash ? 0 : 1) < ($1.isCash ? 0 : 1) }) { w in Text(w.name).tag(Optional(w.id)) }
+                    }
+                }
                 NavigationLink {
                     CategoryPickerView(selectedId: categoryId, preferredKind: direction == "out" ? "expense" : "income") { categoryId = $0?.id }
                 } label: {
@@ -66,7 +73,10 @@ struct ManualEntryView: View {
         }
         .navigationTitle("Cash Entry")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { amountFocused = true }
+        .onAppear {
+            amountFocused = true
+            walletId = store.wallets.first(where: \.isCash)?.id
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
@@ -86,7 +96,8 @@ struct ManualEntryView: View {
             description: description.trimmingCharacters(in: .whitespaces),
             occurredAt: date,
             categoryId: categoryId,
-            note: trimmedNote.isEmpty ? nil : trimmedNote
+            note: trimmedNote.isEmpty ? nil : trimmedNote,
+            walletId: walletId
         )
         if await store.createManual(draft) { dismiss() }
     }

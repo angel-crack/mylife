@@ -35,6 +35,7 @@ struct RemoteTransaction: Codable, Identifiable, Hashable {
     let dupGroup: String?
     let dupStatus: String?
     let fixedExpenseId: String?
+    let walletId: String?
     let note: String?
     let excluded: Bool
     let createdAt: Date
@@ -178,6 +179,40 @@ struct MoneySettings: Codable, Equatable {
     var overrides: [String: String] = [:]
 }
 
+/// Where money lives: a bank (matched by its sources) or cash.
+struct Wallet: Codable, Identifiable, Hashable {
+    struct Source: Codable, Hashable {
+        enum Field: String, Codable, CaseIterable { case institution, instrumentLast4, sender }
+        var field: Field
+        var value: String
+
+        var label: String {
+            switch field {
+            case .institution: value
+            case .instrumentLast4: "•••\(value.suffix(4))"
+            case .sender: "SMS from \(value)"
+            }
+        }
+    }
+
+    let id: String
+    var name: String
+    var kind: String  // "bank" or "cash"
+    var icon: String
+    var color: String
+    var sources: [Source]
+
+    var isCash: Bool { kind == "cash" }
+}
+
+struct WalletDraft: Encodable {
+    var name: String
+    var kind: String
+    var icon: String
+    var color: String
+    var sources: [Wallet.Source]
+}
+
 /// Something paid every period (rent, internet…).
 struct FixedExpense: Codable, Identifiable, Hashable {
     let id: String
@@ -229,6 +264,7 @@ struct ManualDraft: Encodable {
     var occurredAt: Date
     var categoryId: String?
     var note: String?
+    var walletId: String?
 }
 
 struct SearchResult: Codable {
@@ -256,6 +292,8 @@ struct TransactionEdit {
     var description: String?
     /// Link to a fixed expense (.set) or unlink (.clear).
     var fixedExpense: Category?
+    /// Put in a wallet by hand (.set) or back to matching by sources (.clear).
+    var wallet: Category?
 
     var json: [String: Any] {
         var out: [String: Any] = [:]
@@ -274,6 +312,11 @@ struct TransactionEdit {
         switch fixedExpense {
         case .set(let id): out["fixedExpenseId"] = id
         case .clear: out["fixedExpenseId"] = NSNull()
+        case nil: break
+        }
+        switch wallet {
+        case .set(let id): out["walletId"] = id
+        case .clear: out["walletId"] = NSNull()
         case nil: break
         }
         return out
@@ -399,6 +442,22 @@ final class MyLifeAPI {
         let body: [String: Any] = ["keepId": keepId ?? NSNull()]
         let out: Out = try await send("POST", "v1/transactions/duplicates/\(group)/resolve", body: try JSONSerialization.data(withJSONObject: body))
         return out.removed
+    }
+
+    // MARK: Wallets
+
+    func wallets() async throws -> [Wallet] {
+        try await send("GET", "v1/wallets")
+    }
+
+    func saveWallet(id: String?, _ draft: WalletDraft) async throws -> Wallet {
+        let body = try Self.encoder.encode(draft)
+        if let id { return try await send("PATCH", "v1/wallets/\(id)", body: body) }
+        return try await send("POST", "v1/wallets", body: body)
+    }
+
+    func deleteWallet(id: String) async throws {
+        try await sendNoContent("DELETE", "v1/wallets/\(id)")
     }
 
     // MARK: Money settings & fixed expenses
