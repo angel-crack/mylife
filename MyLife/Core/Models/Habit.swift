@@ -75,6 +75,14 @@ enum HabitKind: Hashable {
     case metric(target: Double, unit: String)
 }
 
+/// Links a habit to a Habit Store template that fills it automatically
+/// (Apple Health, Money, Drives…). `settings` holds the template's knobs
+/// (e.g. "hours": 8, "bedtime": 23).
+nonisolated struct AutoHabitLink: Codable, Hashable {
+    let templateId: String
+    var settings: [String: Double]
+}
+
 /// A single day's recorded value for a habit (0/1 for boolean, a raw count for metric).
 struct HabitDayRecord: Identifiable, Hashable, Codable {
     let id = UUID()
@@ -116,6 +124,8 @@ struct Habit: Identifiable, Hashable {
     let kind: HabitKind
     /// Daily record history, oldest first, with the last entry representing today.
     var history: [HabitDayRecord]
+    /// Set for automatic habits: filled from data, not by tapping.
+    let autoLink: AutoHabitLink?
 
     init(
         id: UUID = UUID(),
@@ -127,7 +137,8 @@ struct Habit: Identifiable, Hashable {
         category: HabitCategory = .other,
         streakObjective: StreakObjective = .none,
         kind: HabitKind,
-        history: [HabitDayRecord]
+        history: [HabitDayRecord],
+        autoLink: AutoHabitLink? = nil
     ) {
         self.id = id
         self.name = name
@@ -139,7 +150,10 @@ struct Habit: Identifiable, Hashable {
         self.streakObjective = streakObjective
         self.kind = kind
         self.history = history
+        self.autoLink = autoLink
     }
+
+    var isAutomatic: Bool { autoLink != nil }
 
     var todayValue: Double {
         get { history.last?.value ?? 0 }

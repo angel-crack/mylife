@@ -72,7 +72,21 @@ struct HabitCard: View {
 
     /// A nested button so tapping the checkbox/ring registers today's progress
     /// without triggering the surrounding NavigationLink to the detail screen.
+    @ViewBuilder
     private var indicatorButton: some View {
+        if habit.isAutomatic {
+            // Filled from its source (Habit Store): shown, not tappable.
+            indicator
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "sparkles").font(.system(size: 9, weight: .bold)).foregroundStyle(habit.colorToken.color).offset(x: 4, y: -4)
+                }
+                .accessibilityLabel("Filled automatically")
+        } else {
+            manualIndicatorButton
+        }
+    }
+
+    private var manualIndicatorButton: some View {
         Button {
             switch habit.kind {
             case .boolean:

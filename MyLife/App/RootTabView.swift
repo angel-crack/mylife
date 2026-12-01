@@ -11,6 +11,7 @@ struct RootTabView: View {
     let habitRepository: HabitRepository
     @AppStorage("appearanceMode") private var appearanceModeRaw: String = AppearanceMode.system.rawValue
     @State private var tabSelection = TabSelectionStore()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var tabSelection = tabSelection
@@ -37,6 +38,10 @@ struct RootTabView: View {
                 .tag(AppTab.habits)
         }
         .environment(tabSelection)
+        // Automatic habits catch up whenever the app comes to the foreground.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await AutoHabitEngine.shared.sync() } }
+        }
         .preferredColorScheme(AppearanceMode(rawValue: appearanceModeRaw)?.colorScheme)
     }
 }

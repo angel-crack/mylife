@@ -118,6 +118,12 @@ struct HabitsMiniCard: View {
     }
 
     private func tap(_ habit: Habit) {
+        // Automatic habits fill themselves: a tap shows where the value comes from.
+        if habit.isAutomatic {
+            Haptics.light()
+            quickInput = habit
+            return
+        }
         let today = Calendar.current.startOfDay(for: Date())
         let value: Double
         switch habit.tapBehavior {
@@ -158,6 +164,14 @@ private struct HabitCell: View {
             .padding(.vertical, AppSpacing.xs)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(color.opacity(done ? 0.26 : 0.12), in: RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous))
+            .overlay(alignment: .topLeading) {
+                if habit.isAutomatic {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(color)
+                        .padding(5)
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 if done {
                     Image(systemName: "checkmark.circle.fill")
@@ -180,6 +194,7 @@ private struct HabitCell: View {
     }
 
     private var caption: String {
+        if habit.isAutomatic, case .boolean = habit.kind { return habit.isCompletedToday ? "Done" : "Auto" }
         switch habit.tapBehavior {
         case .toggle:
             return habit.isCompletedToday ? "Done" : "Tap"
@@ -252,15 +267,19 @@ struct HabitQuickInputSheet: View {
                         Spacer()
                     }
 
-                    controls(habit)
+                    if let link = habit.autoLink, let template = AutoHabitCatalog.template(link.templateId) {
+                        automaticInfo(habit, template)
+                    } else {
+                        controls(habit)
 
-                    Button {
-                        editingPast = true
-                    } label: {
-                        Label("Edit past days", systemImage: "calendar")
-                            .frame(maxWidth: .infinity)
+                        Button {
+                            editingPast = true
+                        } label: {
+                            Label("Edit past days", systemImage: "calendar")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
                     }
-                    .buttonStyle(.bordered)
 
                     Spacer(minLength: 0)
                 }
@@ -269,6 +288,36 @@ struct HabitQuickInputSheet: View {
                 .sheet(isPresented: $editingPast) { HabitWeekEditorView(habit: habit, viewModel: store) }
             }
         }
+    }
+
+    /// Automatic habits: where the value comes from and a manual sync.
+    @ViewBuilder
+    private func automaticInfo(_ habit: Habit, _ template: AutoHabitTemplate) -> some View {
+        let engine = AutoHabitEngine.shared
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Label("Filled automatically from \(template.source.title)", systemImage: "sparkles")
+                .font(AppTypography.subheadline.weight(.semibold))
+            Text(template.summary)
+                .font(AppTypography.caption)
+                .foregroundStyle(AppColors.secondaryText)
+            if let reason = engine.unavailableReason(template) {
+                Label(reason, systemImage: "exclamationmark.circle").font(AppTypography.caption).foregroundStyle(AppColors.warning)
+            } else if let last = engine.lastSync {
+                Text("Updated \(last.formatted(.relative(presentation: .named)))")
+                    .font(AppTypography.caption)
+                    .foregroundStyle(AppColors.secondaryText)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpacing.md)
+        .background(AppColors.surface, in: RoundedRectangle(cornerRadius: 12))
+        Button {
+            Task { await engine.sync() }
+        } label: {
+            Label("Sync now", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(habit.colorToken.color)
     }
 
     @ViewBuilder

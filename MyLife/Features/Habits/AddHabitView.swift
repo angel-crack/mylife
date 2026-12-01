@@ -24,6 +24,9 @@ struct NewHabitDraft {
 struct AddHabitView: View {
     let onSave: (NewHabitDraft) -> Void
     private let isEditing: Bool
+    /// Adds a Habit Store (automatic) habit; nil hides the store entry.
+    var onAddAutomatic: ((AutoHabitTemplate, [String: Double], String, HabitColorToken) -> Void)?
+    var addedTemplateIds: Set<String> = []
 
     @Environment(\.dismiss) private var dismiss
 
@@ -60,8 +63,15 @@ struct AddHabitView: View {
     @State private var customLabel: String
     @State private var customTarget: Double
 
-    init(habit: Habit? = nil, onSave: @escaping (NewHabitDraft) -> Void) {
+    init(
+        habit: Habit? = nil,
+        onSave: @escaping (NewHabitDraft) -> Void,
+        onAddAutomatic: ((AutoHabitTemplate, [String: Double], String, HabitColorToken) -> Void)? = nil,
+        addedTemplateIds: Set<String> = []
+    ) {
         self.onSave = onSave
+        self.onAddAutomatic = onAddAutomatic
+        self.addedTemplateIds = addedTemplateIds
         self.isEditing = habit != nil
 
         _name = State(initialValue: habit?.name ?? "")
@@ -113,6 +123,32 @@ struct AddHabitView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if !isEditing, let onAddAutomatic {
+                    Section {
+                        NavigationLink {
+                            AutoHabitStoreView(addedTemplateIds: addedTemplateIds) { template, settings, name, color in
+                                onAddAutomatic(template, settings, name, color)
+                                dismiss()
+                            }
+                        } label: {
+                            HStack(spacing: AppSpacing.md) {
+                                Image(systemName: "sparkles")
+                                    .font(.title3)
+                                    .foregroundStyle(.white)
+                                    .frame(width: 40, height: 40)
+                                    .background(LinearGradient(colors: [.purple, .blue], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 10))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Habit Store").font(AppTypography.headline)
+                                    Text("Habits that fill themselves: sleep, steps, calories, spending…")
+                                        .font(AppTypography.caption)
+                                        .foregroundStyle(AppColors.secondaryText)
+                                }
+                            }
+                        }
+                    } footer: {
+                        Text("Or create your own below.")
+                    }
+                }
                 iconAndColorSection
                 detailsSection
                 typeSection

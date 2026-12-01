@@ -43,7 +43,7 @@ final class HabitsViewModel: HabitProgressStore {
     }
 
     func toggleCompletion(for habit: Habit) {
-        guard let index = habits.firstIndex(where: { $0.id == habit.id }) else { return }
+        guard let index = habits.firstIndex(where: { $0.id == habit.id }), !habits[index].isAutomatic else { return }
         switch habits[index].kind {
         case .boolean:
             habits[index].todayValue = habits[index].todayValue >= 1 ? 0 : 1
@@ -54,14 +54,15 @@ final class HabitsViewModel: HabitProgressStore {
     }
 
     func setTodayValue(for habit: Habit, value: Double) {
-        guard let index = habits.firstIndex(where: { $0.id == habit.id }) else { return }
+        guard let index = habits.firstIndex(where: { $0.id == habit.id }), !habits[index].isAutomatic else { return }
         habits[index].todayValue = value
         try? habitRepository.save(habits[index])
     }
 
     /// Sets the recorded value for any day in `habit`'s history (used by the week editor).
     func setValue(for habit: Habit, date: Date, value: Double) {
-        guard let habitIndex = habits.firstIndex(where: { $0.id == habit.id }) else { return }
+        // Automatic habits are filled from their source, never by hand.
+        guard let habitIndex = habits.firstIndex(where: { $0.id == habit.id }), !habits[habitIndex].isAutomatic else { return }
         // A new day since the habits were loaded: add the missing days first.
         habits[habitIndex] = habits[habitIndex].rolledForward()
         guard let dayIndex = habits[habitIndex].history.firstIndex(where: { Calendar.current.isDate($0.date, inSameDayAs: date) }) else { return }
@@ -103,9 +104,35 @@ final class HabitsViewModel: HabitProgressStore {
             category: draft.category,
             streakObjective: draft.streakObjective,
             kind: draft.kind,
-            history: existing.history
+            history: existing.history,
+            autoLink: existing.autoLink
         )
         try? habitRepository.save(habits[index])
+    }
+
+    /// Adds (or, with `replacing`, reconfigures) a Habit Store habit and fills it right away.
+    func saveAutoHabit(_ template: AutoHabitTemplate, settings: [String: Double], name: String, color: HabitColorToken, replacing existing: Habit? = nil) {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let history = existing?.history ?? (0..<30).reversed().map { offset in
+            HabitDayRecord(date: calendar.date(byAdding: .day, value: -offset, to: today) ?? today, value: 0)
+        }
+        let habit = Habit(
+            id: existing?.id ?? UUID(),
+            name: name,
+            descriptionText: template.summary,
+            icon: .symbol(template.symbol),
+            colorToken: color,
+            direction: template.direction,
+            category: template.category,
+            streakObjective: .daily,
+            kind: template.kind(settings),
+            history: history,
+            autoLink: AutoHabitLink(templateId: template.id, settings: settings)
+        )
+        if let index = habits.firstIndex(where: { $0.id == habit.id }) { habits[index] = habit } else { habits.append(habit) }
+        try? habitRepository.save(habit)
+        Task { await AutoHabitEngine.shared.sync() }
     }
 
     func deleteHabit(_ id: UUID) {

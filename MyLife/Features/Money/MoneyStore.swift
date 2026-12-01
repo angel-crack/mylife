@@ -130,6 +130,8 @@ final class MoneyStore {
                 _ = try? TransactionEventRecorder.record(transactions, in: eventRepository)
                 try? TransactionEventRecorder.prune(keeping: transactions, since: loadedFrom, in: eventRepository)
             }
+            // Spending changed: the daily-budget habit may change too.
+            Task { await AutoHabitEngine.shared.sync() }
         } catch {
             errorMessage = error.localizedDescription
         }

@@ -70,7 +70,10 @@ struct DashboardView: View {
                 }
                 .padding(.vertical)
             }
-            .task { await health.loadIfConnected() }
+            .task {
+                await health.loadIfConnected()
+                await AutoHabitEngine.shared.sync()
+            }
             .onAppear { viewModel.refresh() }
             .navigationTitle("Dashboard")
             .navigationBarTitleDisplayMode(.inline)

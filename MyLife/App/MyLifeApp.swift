@@ -31,6 +31,8 @@ struct MyLifeApp: App {
             HealthStore.shared.eventRepository = repository
             // Visits and drives: iOS may relaunch the app in the background for these.
             LocationTracker.shared.configure(container: container, eventRepository: repository)
+            // Habit Store habits fill themselves from Health, Money and Drives.
+            AutoHabitEngine.shared.configure(habitRepository: habitRepository, eventRepository: repository, context: container.mainContext)
         } catch {
             fatalError("Unable to initialize local persistence: \(error)")
         }

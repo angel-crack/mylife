@@ -50,10 +50,13 @@ struct HabitsView: View {
                     .fixedSize()
                 }
             }
+            .task { await AutoHabitEngine.shared.sync() }
             .sheet(isPresented: $isPresentingAddHabit) {
-                AddHabitView { draft in
+                AddHabitView(onSave: { draft in
                     viewModel.addHabit(from: draft)
-                }
+                }, onAddAutomatic: { template, settings, name, color in
+                    viewModel.saveAutoHabit(template, settings: settings, name: name, color: color)
+                }, addedTemplateIds: Set(viewModel.habits.compactMap { $0.autoLink?.templateId }))
             }
         }
     }

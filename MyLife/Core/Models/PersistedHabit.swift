@@ -21,6 +21,8 @@ final class PersistedHabit {
     var metricTarget: Double?
     var metricUnit: String?
     var historyData: Data
+    /// Automatic habits only (optional, so stores from before this field migrate on their own).
+    var autoLinkData: Data?
 
     init(habit: Habit) {
         id = habit.id
@@ -45,6 +47,7 @@ final class PersistedHabit {
             metricUnit = unit
         }
         historyData = (try? JSONEncoder().encode(habit.history)) ?? Data()
+        autoLinkData = habit.autoLink.flatMap { try? JSONEncoder().encode($0) }
     }
 
     var habit: Habit? {
@@ -60,7 +63,8 @@ final class PersistedHabit {
         } else {
             kind = .boolean
         }
-        return Habit(id: id, name: name, descriptionText: descriptionText, icon: icon, colorToken: iconColor, direction: habitDirection, category: habitCategory, streakObjective: objective, kind: kind, history: history)
+        let autoLink = autoLinkData.flatMap { try? JSONDecoder().decode(AutoHabitLink.self, from: $0) }
+        return Habit(id: id, name: name, descriptionText: descriptionText, icon: icon, colorToken: iconColor, direction: habitDirection, category: habitCategory, streakObjective: objective, kind: kind, history: history, autoLink: autoLink)
     }
 
     func update(from habit: Habit) {
@@ -77,6 +81,7 @@ final class PersistedHabit {
         metricTarget = updated.metricTarget
         metricUnit = updated.metricUnit
         historyData = updated.historyData
+        autoLinkData = updated.autoLinkData
     }
 }
 

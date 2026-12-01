@@ -55,8 +55,18 @@ struct HabitDetailView: View {
         }
         .sheet(isPresented: $isPresentingEdit) {
             if let habit {
-                AddHabitView(habit: habit) { draft in
-                    viewModel.updateHabit(habitID, with: draft)
+                if let link = habit.autoLink, let template = AutoHabitCatalog.template(link.templateId) {
+                    // Automatic habits are edited through their Habit Store settings.
+                    NavigationStack {
+                        AutoHabitConfigView(template: template, existing: habit) { template, settings, name, color in
+                            viewModel.saveAutoHabit(template, settings: settings, name: name, color: color, replacing: habit)
+                        }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { isPresentingEdit = false } } }
+                    }
+                } else {
+                    AddHabitView(habit: habit) { draft in
+                        viewModel.updateHabit(habitID, with: draft)
+                    }
                 }
             }
         }
