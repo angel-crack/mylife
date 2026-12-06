@@ -27,6 +27,7 @@ final class AutoHabitEngine {
     @ObservationIgnored private var habitsDirty = true
     @ObservationIgnored private var lastUpload: Date?
     @ObservationIgnored private var changeObserver: NSObjectProtocol?
+    @ObservationIgnored private var pendingUpload: Task<Void, Never>?
 
     func configure(habitRepository: HabitRepository, eventRepository: EventRepository, context: ModelContext) {
         self.habitRepository = habitRepository
@@ -35,6 +36,7 @@ final class AutoHabitEngine {
         if changeObserver == nil {
             changeObserver = NotificationCenter.default.addObserver(forName: HabitRepository.didChange, object: nil, queue: nil) { [weak self] _ in
                 self?.habitsDirty = true
+                self?.scheduleUpload()
             }
         }
     }
@@ -154,6 +156,18 @@ final class AutoHabitEngine {
             if let date = f.date(from: d.date) { out[cal.startOfDay(for: date)] = Double(d.minutes) }
         }
         readingMinutes = out
+    }
+
+    /// A change made by hand (say, one more glass of water) reaches the server within
+    /// a few seconds, so the e-reader shows it on its next sync. Quick taps in a row
+    /// make one upload.
+    private func scheduleUpload() {
+        pendingUpload?.cancel()
+        pendingUpload = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            await self?.uploadHabits()
+        }
     }
 
     /// Sends the habits (definitions and the last 60 days) to MyLife's server, so the
