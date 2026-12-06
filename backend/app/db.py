@@ -34,3 +34,7 @@ async def ensure_indexes(db: AsyncDatabase) -> None:
     await db.rules.create_index([("ownerSub", ASCENDING), ("priority", ASCENDING)], name="owner_priority")
     await db.walletAdjustments.create_index([("ownerSub", ASCENDING), ("walletId", ASCENDING), ("at", DESCENDING)], name="owner_wallet_at")
     await db.debts.create_index([("ownerSub", ASCENDING), ("personId", ASCENDING), ("at", ASCENDING)], name="owner_person_at")
+    # Reading sessions from the e-reader: the reader's id makes retried uploads harmless.
+    await db.readingSessions.create_index([("ownerSub", ASCENDING), ("id", ASCENDING)], unique=True, name="owner_id_unique")
+    await db.readingSessions.create_index([("ownerSub", ASCENDING), ("start", ASCENDING)], name="owner_start")
+    await db.habits.create_index([("ownerSub", ASCENDING), ("id", ASCENDING)], unique=True, name="owner_id_unique")

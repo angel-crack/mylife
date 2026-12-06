@@ -21,11 +21,22 @@ final class AutoHabitEngine {
     @ObservationIgnored private var eventRepository: EventRepository?
     @ObservationIgnored private var context: ModelContext?
     @ObservationIgnored private var health: HealthStore { .shared }
+    /// Minutes read per day on the e-reader (from MyLife's API), refreshed by sync().
+    @ObservationIgnored private var readingMinutes: [Date: Double]?
+    /// Habits changed since the last upload to the server (PUT /v1/habits).
+    @ObservationIgnored private var habitsDirty = true
+    @ObservationIgnored private var lastUpload: Date?
+    @ObservationIgnored private var changeObserver: NSObjectProtocol?
 
     func configure(habitRepository: HabitRepository, eventRepository: EventRepository, context: ModelContext) {
         self.habitRepository = habitRepository
         self.eventRepository = eventRepository
         self.context = context
+        if changeObserver == nil {
+            changeObserver = NotificationCenter.default.addObserver(forName: HabitRepository.didChange, object: nil, queue: nil) { [weak self] _ in
+                self?.habitsDirty = true
+            }
+        }
     }
 
     // MARK: Availability
@@ -37,7 +48,9 @@ final class AutoHabitEngine {
         case .appleHealth: return health.isConnected ? nil : "Connect Apple Health in the Health tab"
         case .money: return AuthService.shared.state == .signedIn ? nil : "Sign in under Money"
         case .drives: return LocationTracker.shared.isEnabled ? nil : "Turn on Drives & places in Timeline"
-        case .negentropix: return "Coming soon"
+        case .negentropix:
+            guard template.id == "negentropix.reading" else { return "Coming soon" }
+            return AuthService.shared.state == .signedIn ? nil : "Sign in under Money"
         }
     }
 
@@ -74,6 +87,11 @@ final class AutoHabitEngine {
             }
             // Only from the first day with money data: before that "no spending" means "no data".
             for day in wanted where day >= first { out[day] = (spent[day] ?? 0) <= limit ? 1 : 0 }
+        case "negentropix.reading":
+            // Days with no reading are 0 min (once the server has answered at all).
+            guard let reading = readingMinutes else { break }
+            let today = cal.startOfDay(for: Date())
+            for day in wanted where day <= today { out[day] = reading[day] ?? 0 }
         case "drives.dailyLimit":
             let limit = template.value("minutes", in: settings) * 60
             let drives = (try? context?.fetch(FetchDescriptor<PersistedDrive>())) ?? []
@@ -103,6 +121,7 @@ final class AutoHabitEngine {
         guard let habitRepository, let habits = try? habitRepository.fetchHabits() else { return }
         // Fresh Health data, without reloading on every screen change.
         if health.lastUpdated.map({ Date().timeIntervalSince($0) > 120 }) ?? true { await health.loadIfConnected() }
+        if habits.contains(where: { $0.autoLink?.templateId == "negentropix.reading" }) { await loadReading() }
         var changed: [Habit] = []
         for var habit in habits {
             guard let link = habit.autoLink, let template = AutoHabitCatalog.template(link.templateId),
@@ -121,5 +140,56 @@ final class AutoHabitEngine {
         }
         if !changed.isEmpty { try? habitRepository.save(changed) }
         lastSync = Date()
+        await uploadHabits()
     }
+
+    private func loadReading() async {
+        guard AuthService.shared.state == .signedIn else { return }
+        let cal = Calendar.current
+        let from = cal.date(byAdding: .day, value: -31, to: cal.startOfDay(for: Date())) ?? Date()
+        guard let days = try? await MyLifeAPI.shared.readingDaily(from: from) else { return }
+        let f = Self.dayFormatter
+        var out: [Date: Double] = [:]
+        for d in days {
+            if let date = f.date(from: d.date) { out[cal.startOfDay(for: date)] = Double(d.minutes) }
+        }
+        readingMinutes = out
+    }
+
+    /// Sends the habits (definitions and the last 60 days) to MyLife's server, so the
+    /// e-reader's hub and sleep screen can show today's habits. After changes, and at
+    /// most every 10 minutes otherwise.
+    func uploadHabits() async {
+        guard AuthService.shared.state == .signedIn, let habitRepository,
+              habitsDirty || lastUpload.map({ Date().timeIntervalSince($0) > 600 }) ?? true,
+              let habits = try? habitRepository.fetchHabits() else { return }
+        habitsDirty = false
+        let f = Self.dayFormatter
+        let upload = habits.map { h -> HabitUpload in
+            let (kind, target, unit): (String, Double, String) = switch h.kind {
+            case .boolean: ("boolean", 1, "")
+            case .metric(let t, let u): ("metric", t, u)
+            }
+            return HabitUpload(
+                id: h.id.uuidString, name: h.name, kind: kind, target: target, unit: unit, direction: h.direction.rawValue,
+                autoLink: h.autoLink.map { .init(templateId: $0.templateId, settings: $0.settings) },
+                days: h.history.suffix(60).map { .init(date: f.string(from: $0.date), value: $0.value) }
+            )
+        }
+        do {
+            try await MyLifeAPI.shared.putHabits(upload)
+            lastUpload = Date()
+        } catch {
+            habitsDirty = true  // try again on the next sync
+        }
+    }
+
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
 }

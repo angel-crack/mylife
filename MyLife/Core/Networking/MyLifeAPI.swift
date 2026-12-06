@@ -495,6 +495,28 @@ enum APIError: LocalizedError {
     }
 }
 
+/// One day of e-reader reading (GET /v1/reading/daily); `date` is the local day "yyyy-MM-dd".
+struct ReadingDay: Codable, Hashable {
+    let date: String
+    let minutes: Int
+    let pages: Int
+    let sessions: Int
+}
+
+/// A habit as uploaded by PUT /v1/habits (definition + recent days).
+struct HabitUpload: Encodable {
+    struct Link: Encodable { let templateId: String; let settings: [String: Double] }
+    struct Day: Encodable { let date: String; let value: Double }
+    let id: String
+    let name: String
+    let kind: String
+    let target: Double
+    let unit: String
+    let direction: String
+    let autoLink: Link?
+    let days: [Day]
+}
+
 final class MyLifeAPI {
     static let shared = MyLifeAPI(auth: .shared)
 
@@ -752,6 +774,29 @@ final class MyLifeAPI {
 
     func deleteRule(id: String) async throws {
         try await sendNoContent("DELETE", "v1/rules/\(id)")
+    }
+
+    // MARK: Reading and habits
+
+    /// Minutes and pages read on the e-reader per local day (only days with reading).
+    func readingDaily(from: Date, to: Date = Date()) async throws -> [ReadingDay] {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
+        f.dateFormat = "yyyy-MM-dd"
+        return try await send("GET", "v1/reading/daily", query: [
+            URLQueryItem(name: "from", value: f.string(from: from)),
+            URLQueryItem(name: "to", value: f.string(from: to)),
+            URLQueryItem(name: "tz", value: TimeZone.current.identifier),
+        ])
+    }
+
+    /// The habits as they are on this iPhone, so the e-reader can show today's habits.
+    func putHabits(_ habits: [HabitUpload]) async throws {
+        struct Body: Encodable { let habits: [HabitUpload] }
+        struct Out: Decodable { let habits: Int }
+        let _: Out = try await send("PUT", "v1/habits", body: try Self.encoder.encode(Body(habits: habits)))
     }
 
     // MARK: Plumbing

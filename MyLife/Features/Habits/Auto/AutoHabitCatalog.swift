@@ -159,10 +159,9 @@ enum AutoHabitCatalog {
         ),
         AutoHabitTemplate(
             id: "negentropix.reading", source: .negentropix, title: "Daily reading",
-            summary: "Pages or minutes read on your e-reader, sent to your Negentropix server.",
+            summary: "Minutes read on your e-reader (X4 Pro), sent through eink.negentropix.app. Pages turned count only while you read.",
             symbol: "book.fill", color: .purple, category: .mindfulness, direction: .build,
             settings: [.init(key: "minutes", label: "Goal", range: 5...120, step: 5, defaultValue: 30, format: .number(unit: "min", decimals: 0))],
-            comingSoon: true,
             kind: { .metric(target: $0["minutes"] ?? 30, unit: "min") },
             name: { "Read \(Int($0["minutes"] ?? 30)) min" }
         ),
