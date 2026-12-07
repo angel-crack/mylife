@@ -88,6 +88,7 @@ final class AuthService: NSObject {
     /// Clears the tokens here and the Auth0 session cookie in the browser.
     func signOut() async {
         Keychain.set(nil, for: Self.refreshKey)
+        SharedAuthToken.clear()
         accessToken = nil
         accessExpiry = .distantPast
         state = .signedOut
@@ -133,6 +134,7 @@ final class AuthService: NSObject {
             if (body["error"] as? String) == "invalid_grant" {
                 // Refresh token revoked or expired: back to the sign-in screen.
                 Keychain.set(nil, for: Self.refreshKey)
+                SharedAuthToken.clear()
                 state = .signedOut
                 throw AuthError.signedOut
             }
@@ -140,6 +142,8 @@ final class AuthService: NSObject {
         }
         accessToken = at
         accessExpiry = Date().addingTimeInterval(TimeInterval((body["expires_in"] as? Int) ?? 3600))
+        // Widgets send habit taps to the server with it (they never refresh it).
+        SharedAuthToken.save(at, expiry: accessExpiry)
         // With rotation, every refresh returns a new refresh token.
         if let rt = body["refresh_token"] as? String { Keychain.set(rt, for: Self.refreshKey) }
     }

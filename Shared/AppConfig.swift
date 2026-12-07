@@ -1,6 +1,6 @@
 //
 //  AppConfig.swift
-//  MyLife
+//  MyLife (app and widgets)
 //
 //  Where the app talks to. The Auth0 values belong to the "MyLife iOS" Native
 //  application in the shared Negentropix tenant; a Native client ID is not a secret.
@@ -8,7 +8,7 @@
 
 import Foundation
 
-enum AppConfig {
+nonisolated enum AppConfig {
     static let apiBase = URL(string: "https://life.negentropix.app")!
     static let auth0Domain = "dev-xc2ob42ujd1uxovv.us.auth0.com"
     static let auth0ClientId = "fZQIhAU2mjrql5oR2ehkl01dkPMzBrgd"

@@ -126,6 +126,7 @@ final class HealthStore {
             lastUpdated = now
             state = .ready
             recordSleepEvents()
+            WidgetSync.shared.refreshSoon()
         } catch {
             state = .failed(error.localizedDescription)
         }

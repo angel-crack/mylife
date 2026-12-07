@@ -1,6 +1,6 @@
 """Reading sessions from the e-reader, and habits for other apps."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -76,3 +76,18 @@ def test_sessions_daily_and_habits(client):
     assert today[1]["done"] is True
     assert client.put("/v1/habits", json={"habits": habits["habits"][:1]}, headers=ME).json()["removed"] == 1
     assert client.get("/v1/habits/today", headers=OTHER).json() == []
+
+
+@needs_mongo
+def test_one_day_from_the_widget(client):
+    today = datetime.now(ZoneInfo("America/Bogota")).date()
+    water = {"id": "w1", "name": "Water", "kind": "metric", "target": 8, "unit": "glasses",
+             "days": [{"date": (today - timedelta(days=1)).isoformat(), "value": 8}, {"date": today.isoformat(), "value": 2}]}
+    client.put("/v1/habits", json={"habits": [water]}, headers=ME)
+    r = client.put(f"/v1/habits/w1/days/{today.isoformat()}", json={"value": 3}, headers=ME)
+    assert r.status_code == 200 and r.json()["value"] == 3
+    got = {h["id"]: h for h in client.get("/v1/habits/today", headers=ME).json()}["w1"]
+    assert got["value"] == 3
+    assert client.put(f"/v1/habits/w1/days/{today.isoformat()}", json={"value": 1}, headers=OTHER).status_code == 404
+    assert client.put(f"/v1/habits/nope/days/{today.isoformat()}", json={"value": 1}, headers=ME).status_code == 404
+    assert client.put(f"/v1/habits/w1/days/{today.isoformat()}", json={"value": -1}, headers=ME).status_code == 422

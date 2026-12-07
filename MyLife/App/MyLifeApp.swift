@@ -33,6 +33,8 @@ struct MyLifeApp: App {
             LocationTracker.shared.configure(container: container, eventRepository: repository)
             // Habit Store habits fill themselves from Health, Money and Drives.
             AutoHabitEngine.shared.configure(habitRepository: habitRepository, eventRepository: repository, context: container.mainContext)
+            // Home and Lock Screen widgets read a snapshot the app keeps current.
+            WidgetSync.shared.configure(habitRepository: habitRepository, eventRepository: repository)
         } catch {
             fatalError("Unable to initialize local persistence: \(error)")
         }

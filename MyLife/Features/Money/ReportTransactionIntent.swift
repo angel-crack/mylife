@@ -56,6 +56,7 @@ struct ReportTransactionIntent: AppIntent {
             let result = try await MyLifeAPI.shared.ingest(body: text, source: source, sender: sender, receivedAt: receivedAt)
             if let transaction = result.transaction {
                 _ = try? TransactionEventRecorder.record([transaction], in: eventRepository)
+                WidgetSync.shared.refresh()  // "Spent today" on the widgets
             }
             let summary = result.summary
             return .result(value: summary, dialog: IntentDialog(stringLiteral: summary))

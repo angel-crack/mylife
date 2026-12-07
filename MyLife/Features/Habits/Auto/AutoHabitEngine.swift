@@ -174,6 +174,8 @@ final class AutoHabitEngine {
     /// e-reader's hub and sleep screen can show today's habits. After changes, and at
     /// most every 10 minutes otherwise.
     func uploadHabits() async {
+        // Taps made in a widget go in first, or this upload would undo them on the server.
+        WidgetSync.shared.applyPendingTaps()
         guard AuthService.shared.state == .signedIn, let habitRepository,
               habitsDirty || lastUpload.map({ Date().timeIntervalSince($0) > 600 }) ?? true,
               let habits = try? habitRepository.fetchHabits() else { return }

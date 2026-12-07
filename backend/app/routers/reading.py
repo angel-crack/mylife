@@ -191,6 +191,24 @@ async def put_habits(body: HabitsIn, principal: CurrentPrincipal, request: Reque
     return {"habits": len(body.habits), "removed": removed.deleted_count}
 
 
+class DayValueIn(BaseModel):
+    value: float = Field(ge=0)
+
+
+@habits_router.put("/{habit_id}/days/{day}")
+async def put_habit_day(habit_id: str, day: date, body: DayValueIn, principal: CurrentPrincipal, request: Request) -> dict:
+    """One day's value of one habit (a tap on the iPhone widget), without the whole upload."""
+    db = request.app.state.db
+    doc = await db.habits.find_one({"ownerSub": principal.sub, "id": habit_id}, {"days": 1})
+    if doc is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Habit not found")
+    key = day.isoformat()
+    days = [d for d in doc.get("days", []) if d.get("date") != key] + [{"date": key, "value": body.value}]
+    days = sorted(days, key=lambda d: d["date"])[-120:]
+    await db.habits.update_one({"_id": doc["_id"]}, {"$set": {"days": days, "updatedAt": datetime.now(UTC)}})
+    return {"id": habit_id, "date": key, "value": body.value}
+
+
 @habits_router.get("/today")
 async def habits_today(principal: CurrentPrincipal, request: Request, tz: str = DEFAULT_TZ) -> list[dict]:
     """Each habit's value for today vs its target, with its streak (reading from the sessions)."""

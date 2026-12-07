@@ -41,10 +41,14 @@ struct RootTabView: View {
         // Automatic habits catch up whenever the app comes to the foreground.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                WidgetSync.shared.applyPendingTaps()
                 Task {
                     await PendingReports.shared.flush(eventRepository: eventRepository)
                     await AutoHabitEngine.shared.sync()
+                    WidgetSync.shared.refresh()
                 }
+            } else if phase == .background {
+                WidgetSync.shared.refresh()
             }
         }
         .preferredColorScheme(AppearanceMode(rawValue: appearanceModeRaw)?.colorScheme)
