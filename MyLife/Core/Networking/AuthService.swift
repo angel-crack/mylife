@@ -197,7 +197,7 @@ enum AuthError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .signedOut: "You're signed out of MyLife. Open the app and sign in."
+        case .signedOut: "You're signed out of Dawn. Open the app and sign in."
         case .message(let m): m
         }
     }

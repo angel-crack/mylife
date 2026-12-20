@@ -50,7 +50,7 @@ struct HabitsWidgetView: View {
             header
             if snapshot.habits.isEmpty {
                 Spacer()
-                Text(snapshot.updatedAt == .distantPast ? "Open MyLife to load your habits." : "No habits yet.")
+                Text(snapshot.updatedAt == .distantPast ? "Open Dawn to load your habits." : "No habits yet.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -267,7 +267,7 @@ struct LockScreenWidget: Widget {
             LockScreenView(entry: entry)
                 .containerBackground(.clear, for: .widget)
         }
-        .configurationDisplayName("MyLife")
+        .configurationDisplayName("Dawn")
         .description("Habits done today, sleep and spending.")
         .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline])
     }

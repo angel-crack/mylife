@@ -23,7 +23,7 @@ enum NotificationChannel: String, AppEnum {
 
 struct ReportTransactionIntent: AppIntent {
     static let title: LocalizedStringResource = "Report Transaction"
-    static let description = IntentDescription("Sends a bank notification to MyLife, which reads the amount, merchant and card and records the transaction.")
+    static let description = IntentDescription("Sends a bank notification to Dawn, which reads the amount, merchant and card and records the transaction.")
     static let openAppWhenRun = false
 
     @Parameter(title: "Message", description: "The SMS or email text from the bank.", inputOptions: .init(multiline: true))
@@ -64,8 +64,8 @@ struct ReportTransactionIntent: AppIntent {
             // Server unreachable or signed out: keep it on the phone, send it later.
             pending.enqueue(body: text, source: source, sender: sender, receivedAt: receivedAt, error: error)
             let note = error is AuthError
-                ? "Saved on this iPhone. Open MyLife and sign in to send it."
-                : "MyLife's server didn't answer. Saved on this iPhone; it will be sent automatically."
+                ? "Saved on this iPhone. Open Dawn and sign in to send it."
+                : "Dawn's server didn't answer. Saved on this iPhone; it will be sent automatically."
             return .result(value: note, dialog: IntentDialog(stringLiteral: note))
         }
     }

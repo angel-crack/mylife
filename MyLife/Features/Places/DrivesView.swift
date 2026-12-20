@@ -31,7 +31,7 @@ struct LocationSetupCard: View {
         if !tracker.isEnabled || tracker.authorization == .notDetermined {
             AppCard {
                 Label("Drives & places", systemImage: "location.circle.fill").font(AppTypography.headline).foregroundStyle(.blue)
-                Text("MyLife can notice when you drive and the places where you spend time, and link your spending to them. It uses iOS visits and motion so GPS is only on while you drive. Everything stays on your iPhone.")
+                Text("Dawn can notice when you drive and the places where you spend time, and link your spending to them. It uses iOS visits and motion so GPS is only on while you drive. Everything stays on your iPhone.")
                     .font(AppTypography.subheadline)
                     .foregroundStyle(AppColors.secondaryText)
                 Button("Turn On") { tracker.enable() }
@@ -40,7 +40,7 @@ struct LocationSetupCard: View {
         } else if !tracker.hasAlways {
             AppCard {
                 Label("Allow location “Always”", systemImage: "location.slash.fill").font(AppTypography.headline).foregroundStyle(AppColors.warning)
-                Text("Drives and places only work in the background with location set to **Always**. Open Settings → MyLife → Location → Always.")
+                Text("Drives and places only work in the background with location set to **Always**. Open Settings → Dawn → Location → Always.")
                     .font(AppTypography.subheadline)
                     .foregroundStyle(AppColors.secondaryText)
                 Button("Open Settings") {
@@ -51,7 +51,7 @@ struct LocationSetupCard: View {
         } else if tracker.motionAvailable && !tracker.motionAuthorized {
             AppCard {
                 Label("Allow Motion & Fitness", systemImage: "figure.walk.motion").font(AppTypography.headline).foregroundStyle(AppColors.warning)
-                Text("Drives are detected from motion activity. Turn on Settings → MyLife → Motion & Fitness.")
+                Text("Drives are detected from motion activity. Turn on Settings → Dawn → Motion & Fitness.")
                     .font(AppTypography.subheadline)
                     .foregroundStyle(AppColors.secondaryText)
                 Button("Open Settings") {

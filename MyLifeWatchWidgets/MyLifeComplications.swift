@@ -96,7 +96,7 @@ struct HabitsComplicationView: View {
                     Text("\(entry.done)/\(entry.habits.count)").font(.headline.monospacedDigit())
                 }
                 if next.isEmpty {
-                    Label(entry.habits.isEmpty ? "Open MyLife" : "All done", systemImage: "checkmark.seal.fill")
+                    Label(entry.habits.isEmpty ? "Open Dawn" : "All done", systemImage: "checkmark.seal.fill")
                         .font(.caption)
                 } else {
                     ForEach(Array(next)) { h in
@@ -228,7 +228,7 @@ struct TodayComplication: Widget {
                 .containerBackground(.clear, for: .widget)
                 .widgetURL(URL(string: "mylife://habits"))
         }
-        .configurationDisplayName("MyLife Today")
+        .configurationDisplayName("Dawn Today")
         .description("Habits, sleep, steps and spending in one place.")
         .supportedFamilies([.accessoryRectangular])
     }

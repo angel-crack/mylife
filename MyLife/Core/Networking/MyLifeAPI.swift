@@ -68,7 +68,7 @@ struct RemoteTransaction: Codable, Identifiable, Hashable {
     }
 
     var summary: String {
-        guard let amountText else { return "\(title): open MyLife to add the amount." }
+        guard let amountText else { return "\(title): open Dawn to add the amount." }
         return "\(amountText) · \(title)"
     }
 }

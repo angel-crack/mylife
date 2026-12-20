@@ -21,7 +21,7 @@ struct HealthView: View {
                     EmptyStateView(
                         symbolName: "heart.text.square.fill",
                         title: "Connect Apple Health",
-                        message: "See how you sleep, how much you move and burn, and how your walking changes over time. MyLife only reads; it never writes to Health.",
+                        message: "See how you sleep, how much you move and burn, and how your walking changes over time. Dawn only reads; it never writes to Health.",
                         actionTitle: "Connect",
                         action: { Task { await health.connect() } }
                     )
@@ -54,7 +54,7 @@ struct HealthView: View {
                 energyCard
                 activityCard
                 mobilitySection
-                Text("Data from Apple Health. If something is missing, check Settings → Health → Data Access & Devices → MyLife.")
+                Text("Data from Apple Health. If something is missing, check Settings → Health → Data Access & Devices → Dawn.")
                     .font(AppTypography.caption)
                     .foregroundStyle(AppColors.secondaryText)
             }

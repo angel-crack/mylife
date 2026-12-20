@@ -57,7 +57,7 @@ struct HabitsPage: View {
             PageTitle("Habits")
             if habits.isEmpty {
                 Text(store.snapshot.updatedAt == .distantPast
-                     ? "Open MyLife on your iPhone to bring your habits here."
+                     ? "Open Dawn on your iPhone to bring your habits here."
                      : "No habits yet.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)

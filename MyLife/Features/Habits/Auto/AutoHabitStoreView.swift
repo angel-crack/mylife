@@ -15,7 +15,7 @@ struct AutoHabitStoreView: View {
     var body: some View {
         List {
             Section {
-                Text("These habits fill themselves from data MyLife already collects. Pick one, set your goal, and it's tracked every day without tapping.")
+                Text("These habits fill themselves from data Dawn already collects. Pick one, set your goal, and it's tracked every day without tapping.")
                     .font(AppTypography.subheadline)
                     .foregroundStyle(AppColors.secondaryText)
             }

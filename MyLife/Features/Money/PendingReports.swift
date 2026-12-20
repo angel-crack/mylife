@@ -118,7 +118,7 @@ struct PendingReportsView: View {
                     Text("Sent \(pending.lastSentCount) last time.").font(AppTypography.caption).foregroundStyle(AppColors.positive)
                 }
             } footer: {
-                Text("These bank messages arrived while MyLife's server couldn't be reached. They're sent automatically when you open the app or the next message arrives, with the time they first came in.")
+                Text("These bank messages arrived while Dawn's server couldn't be reached. They're sent automatically when you open the app or the next message arrives, with the time they first came in.")
             }
             Section {
                 if pending.items.isEmpty {

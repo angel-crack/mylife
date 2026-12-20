@@ -394,7 +394,7 @@ struct WalletEditor: View {
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
                 Text("1. Shortcuts → Automation → + → Message")
                 Text("2. Message Contains: **\(keyword)** · Run Immediately")
-                Text("3. Add action **Report Transaction** (MyLife) · Message: Shortcut Input → Content")
+                Text("3. Add action **Report Transaction** (Dawn) · Message: Shortcut Input → Content")
             }
             .font(AppTypography.caption)
             Button {

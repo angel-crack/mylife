@@ -61,7 +61,7 @@ struct DashboardView: View {
                         if let errorMessage = viewModel.eventErrorMessage {
                             EmptyStateView(symbolName: "exclamationmark.triangle", title: "Activity unavailable", message: errorMessage)
                         } else if viewModel.todaysEvents.isEmpty {
-                            EmptyStateView(symbolName: "clock", title: "No activity yet", message: "MyLife will automatically collect your activity as data sources become connected.")
+                            EmptyStateView(symbolName: "clock", title: "No activity yet", message: "Dawn will automatically collect your activity as data sources become connected.")
                         } else {
                             TodaysActivityCard(events: viewModel.todaysEvents)
                         }
