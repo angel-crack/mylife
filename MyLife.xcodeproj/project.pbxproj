@@ -7,10 +7,26 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AB20000000000000000000A5 /* MyLifeWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = AB20000000000000000000A1 /* MyLifeWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AB30000000000000000000A5 /* MyLifeWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AB30000000000000000000A1 /* MyLifeWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AB10000000000000000000A5 /* MyLifeWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AB10000000000000000000A1 /* MyLifeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		AB20000000000000000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CA83C0C43048C3840049FB4E /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AB2000000000000000000010;
+			remoteInfo = MyLifeWatch;
+		};
+		AB30000000000000000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CA83C0C43048C3840049FB4E /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AB3000000000000000000010;
+			remoteInfo = MyLifeWatchWidgets;
+		};
 		AB10000000000000000000A7 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = CA83C0C43048C3840049FB4E /* Project object */;
@@ -21,6 +37,28 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		AB20000000000000000000A6 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				AB20000000000000000000A5 /* MyLifeWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB30000000000000000000A6 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AB30000000000000000000A5 /* MyLifeWatchWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AB10000000000000000000A6 /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -35,11 +73,20 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		AB20000000000000000000A1 /* MyLifeWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MyLifeWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB30000000000000000000A1 /* MyLifeWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MyLifeWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AB10000000000000000000A1 /* MyLifeWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MyLifeWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		CA83C0CC3048C3840049FB4E /* MyLife.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MyLife.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		AB30000000000000000000A3 /* Exceptions for "MyLifeWatchWidgets" folder in "MyLifeWatchWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = AB3000000000000000000010 /* MyLifeWatchWidgets */;
+		};
 		AB10000000000000000000A3 /* Exceptions for "MyLifeWidgets" folder in "MyLifeWidgets" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -50,6 +97,19 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		AB20000000000000000000A2 /* MyLifeWatch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MyLifeWatch;
+			sourceTree = "<group>";
+		};
+		AB30000000000000000000A2 /* MyLifeWatchWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				AB30000000000000000000A3 /* Exceptions for "MyLifeWatchWidgets" folder in "MyLifeWatchWidgets" target */,
+			);
+			path = MyLifeWatchWidgets;
+			sourceTree = "<group>";
+		};
 		AB10000000000000000000A2 /* MyLifeWidgets */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -71,6 +131,20 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		AB3000000000000000000012 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB2000000000000000000012 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AB1000000000000000000012 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -94,6 +168,8 @@
 				CA83C0CE3048C3840049FB4E /* MyLife */,
 				AB10000000000000000000A4 /* Shared */,
 				AB10000000000000000000A2 /* MyLifeWidgets */,
+				AB20000000000000000000A2 /* MyLifeWatch */,
+				AB30000000000000000000A2 /* MyLifeWatchWidgets */,
 				CA83C0CD3048C3840049FB4E /* Products */,
 			);
 			sourceTree = "<group>";
@@ -103,6 +179,8 @@
 			children = (
 				CA83C0CC3048C3840049FB4E /* MyLife.app */,
 				AB10000000000000000000A1 /* MyLifeWidgets.appex */,
+				AB20000000000000000000A1 /* MyLifeWatch.app */,
+				AB30000000000000000000A1 /* MyLifeWatchWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -110,6 +188,54 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		AB2000000000000000000010 /* MyLifeWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AB2000000000000000000014 /* Build configuration list for PBXNativeTarget "MyLifeWatch" */;
+			buildPhases = (
+				AB2000000000000000000011 /* Sources */,
+				AB2000000000000000000012 /* Frameworks */,
+				AB2000000000000000000013 /* Resources */,
+				AB30000000000000000000A6 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AB30000000000000000000A8 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				AB20000000000000000000A2 /* MyLifeWatch */,
+				AB10000000000000000000A4 /* Shared */,
+			);
+			name = MyLifeWatch;
+			packageProductDependencies = (
+			);
+			productName = MyLifeWatch;
+			productReference = AB20000000000000000000A1 /* MyLifeWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		AB3000000000000000000010 /* MyLifeWatchWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AB3000000000000000000014 /* Build configuration list for PBXNativeTarget "MyLifeWatchWidgets" */;
+			buildPhases = (
+				AB3000000000000000000011 /* Sources */,
+				AB3000000000000000000012 /* Frameworks */,
+				AB3000000000000000000013 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AB30000000000000000000A2 /* MyLifeWatchWidgets */,
+				AB10000000000000000000A4 /* Shared */,
+			);
+			name = MyLifeWatchWidgets;
+			packageProductDependencies = (
+			);
+			productName = MyLifeWatchWidgets;
+			productReference = AB30000000000000000000A1 /* MyLifeWatchWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		AB1000000000000000000010 /* MyLifeWidgets */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = AB1000000000000000000014 /* Build configuration list for PBXNativeTarget "MyLifeWidgets" */;
@@ -141,11 +267,13 @@
 				CA83C0C93048C3840049FB4E /* Frameworks */,
 				CA83C0CA3048C3840049FB4E /* Resources */,
 				AB10000000000000000000A6 /* Embed Foundation Extensions */,
+				AB20000000000000000000A6 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				AB10000000000000000000A8 /* PBXTargetDependency */,
+				AB20000000000000000000A8 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				CA83C0CE3048C3840049FB4E /* MyLife */,
@@ -171,6 +299,12 @@
 					AB1000000000000000000010 = {
 						CreatedOnToolsVersion = 26.3;
 					};
+					AB2000000000000000000010 = {
+						CreatedOnToolsVersion = 26.3;
+					};
+					AB3000000000000000000010 = {
+						CreatedOnToolsVersion = 26.3;
+					};
 					CA83C0CB3048C3840049FB4E = {
 						CreatedOnToolsVersion = 26.3;
 					};
@@ -192,11 +326,27 @@
 			targets = (
 				CA83C0CB3048C3840049FB4E /* MyLife */,
 				AB1000000000000000000010 /* MyLifeWidgets */,
+				AB2000000000000000000010 /* MyLifeWatch */,
+				AB3000000000000000000010 /* MyLifeWatchWidgets */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		AB3000000000000000000013 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB2000000000000000000013 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AB1000000000000000000013 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -214,6 +364,20 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		AB3000000000000000000011 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB2000000000000000000011 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AB1000000000000000000011 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -231,6 +395,16 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		AB20000000000000000000A8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AB2000000000000000000010 /* MyLifeWatch */;
+			targetProxy = AB20000000000000000000A7 /* PBXContainerItemProxy */;
+		};
+		AB30000000000000000000A8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AB3000000000000000000010 /* MyLifeWatchWidgets */;
+			targetProxy = AB30000000000000000000A7 /* PBXContainerItemProxy */;
+		};
 		AB10000000000000000000A8 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = AB1000000000000000000010 /* MyLifeWidgets */;
@@ -239,6 +413,130 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		AB2000000000000000000015 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = MyLifeWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7KY9SMYP8D;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = MyLife;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.aubarnes.MyLife;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.aubarnes.MyLife.watchkitapp;
+			};
+			name = Debug;
+		};
+		AB2000000000000000000016 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = MyLifeWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7KY9SMYP8D;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = MyLife;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.aubarnes.MyLife;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.aubarnes.MyLife.watchkitapp;
+			};
+			name = Release;
+		};
+		AB3000000000000000000015 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = MyLifeWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7KY9SMYP8D;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+				INFOPLIST_FILE = MyLifeWatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = MyLife;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.aubarnes.MyLife.watchkitapp.widgets;
+			};
+			name = Debug;
+		};
+		AB3000000000000000000016 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = MyLifeWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7KY9SMYP8D;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+				INFOPLIST_FILE = MyLifeWatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = MyLife;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.aubarnes.MyLife.watchkitapp.widgets;
+			};
+			name = Release;
+		};
 		AB1000000000000000000015 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -495,6 +793,24 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		AB3000000000000000000014 /* Build configuration list for PBXNativeTarget "MyLifeWatchWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AB3000000000000000000015 /* Debug */,
+				AB3000000000000000000016 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AB2000000000000000000014 /* Build configuration list for PBXNativeTarget "MyLifeWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AB2000000000000000000015 /* Debug */,
+				AB2000000000000000000016 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		AB1000000000000000000014 /* Build configuration list for PBXNativeTarget "MyLifeWidgets" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

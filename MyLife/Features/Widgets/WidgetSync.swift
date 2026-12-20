@@ -30,6 +30,7 @@ final class WidgetSync {
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
             Task { @MainActor in WidgetSync.shared.applyPendingTaps() }
         }, HabitTapSignal.name as CFString, nil, .deliverImmediately)
+        WatchBridge.shared.activate()
         applyPendingTaps()
         refresh()
     }
@@ -52,9 +53,11 @@ final class WidgetSync {
         stored.updatedAt = snapshot.updatedAt
         // Unchanged: don't spend WidgetKit's reload budget.
         guard snapshot != stored else { return }
+        let habitsChanged = snapshot.habits.map(\.value) != stored.habits.map(\.value)
         snapshot.updatedAt = Date()
         WidgetSnapshotStore.save(snapshot)
         WidgetCenter.shared.reloadAllTimelines()
+        WatchBridge.shared.send(snapshot, urgent: habitsChanged)
     }
 
     /// Saves habit taps made in a widget into the app's database (then uploaded as usual).
