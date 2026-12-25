@@ -43,10 +43,13 @@ def test_habit_today_reading_comes_from_sessions():
     reading = {date(2026, 12, 5): {"minutes": 22, "pages": 9, "sessions": 1}, date(2026, 12, 4): {"minutes": 25, "pages": 1, "sessions": 1}}
     got = habit_today(reading_habit, today, reading)
     assert got["value"] == 22 and got["target"] == 20 and got["done"] and got["streak"] == 2
+    assert [(h["date"], h["done"]) for h in got["history"]] == [("2026-12-04", True), ("2026-12-05", True)]
     water = {"id": "h2", "name": "Agua", "kind": "metric", "target": 8, "unit": "vasos", "days": [{"date": "2026-12-05", "value": 3}]}
     assert habit_today(water, today, None) | {} == {
         "id": "h2", "name": "Agua", "kind": "metric", "direction": "build", "target": 8.0, "unit": "vasos", "templateId": None,
-        "value": 3.0, "done": False, "streak": 0}
+        "value": 3.0, "done": False, "streak": 0, "history": [{"date": "2026-12-05", "value": 3.0, "done": False}]}
+    old = {**water, "days": [{"date": "2026-11-05", "value": 8}, {"date": "2026-11-06", "value": 8}]}
+    assert [h["date"] for h in habit_today(old, today, None)["history"]] == ["2026-11-06"]  # 30 days, today included
     meditate = {"id": "h3", "name": "Meditar", "kind": "boolean", "days": []}
     assert habit_today(meditate, today, None)["done"] is False
 

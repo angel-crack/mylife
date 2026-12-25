@@ -29,6 +29,7 @@ READING_TEMPLATE = "negentropix.reading"
 DEFAULT_TZ = "America/Bogota"
 DEFAULT_READING_GOAL = 30
 STREAK_DAYS = 120
+HISTORY_DAYS = 30  # the days other apps draw, as in the app's own grid
 
 
 def _zone(name: str | None) -> ZoneInfo:
@@ -86,6 +87,8 @@ def habit_today(h: dict, today: date, reading: dict[date, dict] | None) -> dict:
         "unit": h.get("unit") or "", "templateId": link.get("templateId"), "value": value,
         "done": today in values and is_done(kind, direction, value, target),
         "streak": streak(values, today, kind, direction, target),
+        "history": [{"date": d.isoformat(), "value": v, "done": is_done(kind, direction, v, target)}
+                    for d, v in sorted(values.items()) if today - timedelta(days=HISTORY_DAYS) < d <= today],
     }
 
 
