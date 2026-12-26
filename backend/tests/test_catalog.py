@@ -1,7 +1,9 @@
 """The catalog other apps (eink) read: what there is, and each dataset."""
 
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
+from app.routers.reading import DEFAULT_TZ
 from tests.test_api import ME, OTHER, client, ingest, pytestmark  # noqa: F401
 from tests.test_parsers import OCCIDENTE_PURCHASE
 from tests.test_wallets import wallet
@@ -43,7 +45,7 @@ def test_catalog(client):  # noqa: F811
     ana = post("/v1/people", name="Ana")
     for direction, amount in (("owedToMe", 50_000_00), ("iOwe", 20_000_00)):
         post("/v1/debts", personId=ana["id"], direction=direction, description="x", amountMinor=amount)
-    today = datetime.now().astimezone().date().isoformat()
+    today = datetime.now(ZoneInfo(DEFAULT_TZ)).date().isoformat()  # the day where the person is, not the machine's
     post("/v1/habits", "put", habits=[{"id": "h1", "name": "Agua", "kind": "metric", "target": 8, "unit": "vasos", "days": [{"date": today, "value": 4}]},
                                       {"id": "h2", "name": "Sin soda", "direction": "quit", "kind": "metric", "target": 0, "days": [{"date": today, "value": 0}]}])
     start = int(NOW.timestamp()) - 7200
