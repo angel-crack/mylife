@@ -228,7 +228,8 @@ private struct DriveRow: View {
 
     /// Only what's known.
     private var route: String? {
-        switch store.placeNames(of: drive) {
+        let ends = store.placesJoined(by: drive)
+        return switch (ends.from?.name, ends.to?.name) {
         case (let from?, let to?): "\(from) → \(to)"
         case (nil, let to?): "To \(to)"
         case (let from?, nil): "From \(from)"
@@ -242,15 +243,15 @@ struct DriveDetailView: View {
     let drive: PersistedDrive
 
     var body: some View {
-        let points = drive.points, ends = store.placeNames(of: drive)
+        let points = drive.points, ends = store.placesJoined(by: drive)
         let coords = points.map { CLLocationCoordinate2D(latitude: $0.point.latitude, longitude: $0.point.longitude) }
         List {
             Section {
                 if coords.count > 1 {
                     Map(initialPosition: .automatic) {
                         MapPolyline(coordinates: coords).stroke(.blue, lineWidth: 5)
-                        if let first = coords.first { Marker(startLabel(ends.from, points.first), systemImage: "flag", coordinate: first).tint(.green) }
-                        if let last = coords.last { Marker(ends.to ?? "End", systemImage: "flag.checkered", coordinate: last).tint(.red) }
+                        if let first = coords.first { Marker(startLabel(ends.from?.name, points.first), systemImage: "flag", coordinate: first).tint(.green) }
+                        if let last = coords.last { Marker(ends.to?.name ?? "End", systemImage: "flag.checkered", coordinate: last).tint(.red) }
                     }
                     .frame(height: 300)
                     .listRowInsets(EdgeInsets())
@@ -270,13 +271,25 @@ struct DriveDetailView: View {
                         LabeledContent("Average speed", value: "\(Int(drive.distance / drive.duration * 3.6)) km/h")
                     }
                 }
-                if let from = ends.from { LabeledContent("From", value: from) }
-                if let to = ends.to { LabeledContent("To", value: to) }
+                if let from = ends.from { placeLink("From", from) }
+                if let to = ends.to { placeLink("To", to) }
             }
             AroundThenSection(from: drive.start, to: drive.end, margin: 1800)
         }
         .navigationTitle("Drive")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func placeLink(_ title: String, _ place: PersistedPlace) -> some View {
+        NavigationLink { PlaceDetailView(place: place) } label: {
+            // Not a Label inside LabeledContent: in a list row it grows to several times its height.
+            HStack(spacing: AppSpacing.sm) {
+                Text(title)
+                Spacer(minLength: AppSpacing.md)
+                Image(systemName: place.icon).font(AppTypography.subheadline).foregroundStyle(place.tint)
+                Text(place.name).foregroundStyle(AppColors.secondaryText).lineLimit(1)
+            }
+        }
     }
 
     /// The route may begin a few streets after the place you left: don't put its name there.

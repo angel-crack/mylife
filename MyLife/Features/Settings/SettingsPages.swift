@@ -24,6 +24,25 @@ private struct ErrorText: View {
     }
 }
 
+/// A plain HStack: a Label inside LabeledContent makes list rows several times too tall.
+private struct StatusRow: View {
+    let title: String
+    let value: String
+    let ok: Bool
+
+    var body: some View {
+        HStack(spacing: AppSpacing.sm) {
+            Text(title)
+            Spacer(minLength: AppSpacing.md)
+            Group {
+                Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                Text(value)
+            }
+            .foregroundStyle(ok ? AppColors.positive : AppColors.warning)
+        }
+    }
+}
+
 // MARK: Account
 
 struct AccountSettings: View {
@@ -333,10 +352,7 @@ struct PlacesSettings: View {
     }
 
     private func permission(_ title: String, _ value: String, ok: Bool) -> some View {
-        LabeledContent(title) {
-            Label(value, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(ok ? AppColors.positive : AppColors.warning)
-        }
+        StatusRow(title: title, value: value, ok: ok)
     }
 }
 
@@ -478,12 +494,10 @@ struct AboutSettings: View {
             }
             Section {
                 LabeledContent("Version", value: Self.version)
-                LabeledContent("Server") {
-                    switch server {
-                    case .checking: ProgressView()
-                    case .up: Label("Working", systemImage: "checkmark.circle.fill").foregroundStyle(AppColors.positive)
-                    case .down: Label("No answer", systemImage: "exclamationmark.triangle.fill").foregroundStyle(AppColors.warning)
-                    }
+                switch server {
+                case .checking: LabeledContent("Server", value: "Checking…")
+                case .up: StatusRow(title: "Server", value: "Working", ok: true)
+                case .down: StatusRow(title: "Server", value: "No answer", ok: false)
                 }
             }
             Section("Where your things are") {

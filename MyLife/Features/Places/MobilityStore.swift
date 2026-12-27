@@ -138,12 +138,12 @@ final class MobilityStore {
         }
     }
 
-    /// Names of the places a drive joins, when they're known.
-    func placeNames(of drive: PersistedDrive) -> (from: String?, to: String?) {
+    /// The places a drive joins, when they're known.
+    func placesJoined(by drive: PersistedDrive) -> (from: PersistedPlace?, to: PersistedPlace?) {
         // One from the Timeline may be older than what this screen loaded.
         let found = driveEnds[drive.id] ?? ends(from: drive.start, to: drive.end)[drive.id]
-        let name = { (id: UUID?) in id.flatMap { id in self.places.first { $0.id == id }?.name } }
-        return (name(found?.from), name(found?.to))
+        let place = { (id: UUID?) in id.flatMap { id in self.places.first { $0.id == id } } }
+        return (place(found?.from), place(found?.to))
     }
 
     /// Two days earlier too: the first drive needs to know where the one before it ended.
