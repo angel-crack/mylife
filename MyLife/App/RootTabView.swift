@@ -38,6 +38,11 @@ struct RootTabView: View {
                 .tag(AppTab.habits)
         }
         .environment(tabSelection)
+        .onChange(of: MoneyAlerts.shared.opensMoney, initial: true) { _, opens in
+            guard opens else { return }
+            tabSelection.selection = .money
+            MoneyAlerts.shared.opensMoney = false
+        }
         // Automatic habits catch up whenever the app comes to the foreground.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {

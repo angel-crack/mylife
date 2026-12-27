@@ -1,0 +1,115 @@
+//
+//  SpendCheckView.swift
+//  MyLife
+//
+//  "Can I spend this?": type an amount and see what it does to the rest of
+//  the period. Nothing is saved.
+//
+
+import SwiftUI
+
+struct SpendCheckView: View {
+    @Environment(MoneyStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var categoryId: String?
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        let period = store.currentPeriod
+        let summary = store.planMath.summary(period, now: Date())
+        let check = AmountInput.minorUnits(text).flatMap { SpendCheck(summary, minor: $0, categoryId: categoryId) }
+        ScrollView {
+            VStack(spacing: AppSpacing.xl) {
+                VStack(spacing: AppSpacing.sm) {
+                    CurrencyTextField("$ 0", text: $text)
+                        .font(.system(size: 48, weight: .bold))
+                        .multilineTextAlignment(.center)
+                        .minimumScaleFactor(0.5)
+                        .focused($typing)
+                        .accessibilityLabel("Amount")
+                    NavigationLink {
+                        CategoryPickerView(selectedId: categoryId) { categoryId = $0?.id }
+                    } label: {
+                        Text(store.category(id: categoryId)?.name ?? "Choose a category")
+                            .fontWeight(.medium)
+                            .padding(.horizontal, AppSpacing.lg).padding(.vertical, 10)
+                            .background(AppColors.surfaceGrouped, in: Capsule())
+                    }
+                }
+                .padding(.top, AppSpacing.xl)
+
+                if let check {
+                    answer(check, period: period, days: summary.daysLeft)
+                    changes(check)
+                    if check.verdict != .yes {
+                        Text("Or wait for the new period, \(period.end.formatted(.dateTime.day().month(.wide))).")
+                            .font(AppTypography.subheadline).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("Type what it costs. Nothing is saved.").foregroundStyle(.secondary)
+                }
+            }
+            .padding(AppSpacing.lg)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(AppColors.groupedBackground)
+        .navigationTitle("Can I spend this?")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        .onAppear {
+            #if DEBUG
+            if text.isEmpty, let amount = UserDefaults.standard.string(forKey: "ask") { text = amount; return }
+            #endif
+            if text.isEmpty { typing = true }
+        }
+    }
+
+    private func answer(_ c: SpendCheck, period: BudgetPeriod, days: Int) -> some View {
+        let last = Calendar.current.date(byAdding: .day, value: -1, to: period.end) ?? period.end
+        let title = switch c.verdict {
+        case .yes: "Yes, you can"
+        case .tight: "Yes, but it gets tight"
+        case .no: c.leftBefore < 0 ? "You are already over" : "Not in this period"
+        }
+        let detail = c.leftAfter < 0
+            ? "You would end \(PlanText.money(-c.leftAfter)) over."
+            : days == 1 ? "You would have \(PlanText.money(c.leftAfter)) left for today."
+            : "You would have \(PlanText.money(c.perDayAfter)) a day until \(last.formatted(.dateTime.day().month(.wide)))."
+        return VStack(spacing: AppSpacing.xs) {
+            Text(title).font(.title2.bold())
+            Text(detail).opacity(0.9)
+        }
+        .multilineTextAlignment(.center)
+        .foregroundStyle(c.verdict == .no ? .white : Color.primary)
+        .frame(maxWidth: .infinity)
+        .padding(AppSpacing.xl)
+        .background(c.verdict == .no ? AppColors.daySky : AppColors.surfaceGrouped, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func changes(_ c: SpendCheck) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Text("What changes").font(AppTypography.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, AppSpacing.xs)
+            VStack(spacing: 0) {
+                if c.leftAfter < 0 {
+                    PlanLine(title: "This period", detail: "Now \(side(c.leftBefore))", value: side(c.leftAfter))
+                } else {
+                    PlanLine(title: "Per day", detail: "Now \(PlanText.money(c.perDayBefore))", value: PlanText.money(c.perDayAfter))
+                }
+                if let before = c.budgetBefore, let after = c.budgetAfter {
+                    Divider()
+                    PlanLine(title: store.category(id: categoryId)?.name ?? "Category", detail: "Now \(side(before))", value: side(after))
+                } else if categoryId != nil {
+                    Divider()
+                    PlanLine(title: store.category(id: categoryId)?.name ?? "Category", detail: "This category has no budget", value: "")
+                }
+            }
+            .padding(.horizontal, AppSpacing.lg)
+            .background(AppColors.surfaceGrouped, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    private func side(_ minor: Int) -> String { minor < 0 ? "\(PlanText.money(-minor)) over" : "\(PlanText.money(minor)) left" }
+}

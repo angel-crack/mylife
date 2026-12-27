@@ -16,6 +16,7 @@ struct MyLifeApp: App {
     let habitRepository: HabitRepository
 
     init() {
+        MoneyAlerts.shared.start()
         do {
             let container = try PersistenceConfiguration.makeContainer()
             let repository = EventRepository(modelContext: container.mainContext)

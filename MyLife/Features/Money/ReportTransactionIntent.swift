@@ -57,6 +57,7 @@ struct ReportTransactionIntent: AppIntent {
             if let transaction = result.transaction {
                 _ = try? TransactionEventRecorder.record([transaction], in: eventRepository)
                 WidgetSync.shared.refresh()  // "Spent today" on the widgets
+                if !result.duplicate { await MoneyAlerts.shared.check(after: transaction) }
             }
             let summary = result.summary
             return .result(value: summary, dialog: IntentDialog(stringLiteral: summary))

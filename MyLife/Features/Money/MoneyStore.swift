@@ -153,6 +153,7 @@ final class MoneyStore {
             }
             await loadLedgerExtras()
             await loadPlan()
+            MoneyAlerts.shared.markSeen(self)
             if let eventRepository {
                 _ = try? TransactionEventRecorder.record(transactions, in: eventRepository)
                 try? TransactionEventRecorder.prune(keeping: transactions, since: loadedFrom, in: eventRepository)
@@ -326,7 +327,33 @@ final class MoneyStore {
 
     @discardableResult
     func savePlan(_ new: MoneyPlan) async -> Bool {
-        await run { plan = try await api.saveMoneyPlan(new) }
+        await run {
+            plan = try await api.saveMoneyPlan(new)
+            MoneyAlerts.shared.markSeen(self)
+        }
+    }
+
+    /// Only what the plan needs, for an alert while the app is in the background.
+    func loadForPlan() async -> Bool {
+        await run {
+            // Seven periods of at most two months, however the cuts were moved.
+            let from = calendar.date(byAdding: .month, value: -8, to: Date())
+            async let txs = api.transactions(from: from, limit: 5000)
+            async let cats = api.categories()
+            async let sets = api.moneySettings()
+            async let fixed = api.fixedExpenses()
+            async let saved = api.moneyPlan()
+            (transactions, categories, settings) = try await (txs, cats, sets)
+            (fixedExpenses, plan) = try await (fixed, saved)
+            loadedFrom = from
+        }
+    }
+
+    func alertCheck() -> PlanAlertCheck? {
+        guard plan != nil else { return nil }
+        let period = currentPeriod
+        return PlanAlertCheck(summary: planMath.summary(period, now: Date()), period: period.key,
+                              categoryName: { self.category(id: $0)?.name ?? "a category" }, money: PlanText.money)
     }
 
     /// Earnings: anything in an income category, or a bank pay notice not sorted yet.

@@ -37,6 +37,23 @@ struct MoneySettingsView: View {
             }
 
             Section {
+                Toggle("Spending alerts", isOn: Binding(
+                    get: { MoneyAlerts.shared.isOn && !MoneyAlerts.shared.isBlocked },
+                    set: { on in
+                        if on { Task { await MoneyAlerts.shared.turnOn(); MoneyAlerts.shared.markSeen(store) } } else { MoneyAlerts.shared.turnOff() }
+                    }
+                ))
+                if MoneyAlerts.shared.isBlocked, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                    Link("Allow notifications in Settings", destination: url)
+                }
+            } header: {
+                Text("Alerts")
+            } footer: {
+                Text("When a bank message arrives, Dawn tells you if a budget reached 80%, went over, or if the money won't last at your pace. Each one is said once.")
+            }
+            .task { await MoneyAlerts.shared.refreshPermission() }
+
+            Section {
                 NavigationLink {
                     FixedExpensesView(period: store.currentPeriod)
                 } label: {

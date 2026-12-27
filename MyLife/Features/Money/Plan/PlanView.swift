@@ -12,6 +12,7 @@ struct PlanView: View {
     @Environment(MoneyStore.self) private var store
     let period: BudgetPeriod
     @State private var editing = false
+    @State private var asking = false
 
     var body: some View {
         let math = store.planMath
@@ -26,6 +27,11 @@ struct PlanView: View {
                     if store.isLoading { ProgressView().frame(maxWidth: .infinity).padding(.top, 80) } else { unavailable }
                 } else if let left = summary.left {
                     hero(summary, left: left)
+                    if period.key == store.currentPeriod.key, summary.daysLeft > 0 {
+                        Button { asking = true } label: { Text("Can I spend this?").fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 8) }
+                            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                    }
+                    if !MoneyAlerts.shared.isOn, !MoneyAlerts.shared.wasOffered { offer }
                     budgets(summary)
                     origin(summary)
                 } else {
@@ -36,6 +42,10 @@ struct PlanView: View {
         }
         .refreshable { await store.load() }
         .task(id: period) { await store.ensureLoaded(.budget(period)) }
+        .sheet(isPresented: $asking) { NavigationStack { SpendCheckView() } }
+        #if DEBUG
+        .task(id: store.plan) { if store.plan != nil, UserDefaults.standard.string(forKey: "ask") != nil { asking = true } }
+        #endif
         .sheet(isPresented: $editing) {
             if let plan = store.plan { NavigationStack { PlanEditor(plan: plan, period: period) } }
         }
@@ -77,6 +87,22 @@ struct PlanView: View {
         if missing > 0 { out.append("\(missing) movement\(missing == 1 ? "" : "s") not counted: no amount yet, or not in pesos.") }
         if let last = store.transactions.map(\.date).max() { out.append("Last movement \(last.formatted(.relative(presentation: .named))).") }
         return out
+    }
+
+    private var offer: some View {
+        card {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                Text("Want a warning before you go over?").fontWeight(.medium)
+                Text("Dawn can notify you when a budget reaches 80% or runs out.").font(.footnote).foregroundStyle(.secondary)
+                HStack(spacing: AppSpacing.xl) {
+                    Button("Turn on") { Task { await MoneyAlerts.shared.turnOn(); MoneyAlerts.shared.markSeen(store) } }.fontWeight(.semibold).foregroundStyle(AppColors.accent)
+                    Button("Not now") { MoneyAlerts.shared.dismissOffer() }.foregroundStyle(Color.secondary)
+                }
+                .padding(.top, 2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, AppSpacing.md)
+        }
     }
 
     // MARK: Budgets
