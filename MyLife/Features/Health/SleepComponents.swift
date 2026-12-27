@@ -4,17 +4,27 @@
 //
 
 import SwiftUI
+import UIKit
 
 extension SleepStage {
     var color: Color {
         switch self {
-        case .deep: .indigo
-        case .core: .blue
-        case .rem: .cyan
-        case .asleep: .blue
-        case .awake: .orange
-        case .inBed: .gray
+        case .deep: Self.color(light: 0x36427F, dark: 0x4A58A0)
+        case .core, .asleep: Self.color(light: 0x6B8CC0, dark: 0x6B8CC0)
+        case .rem: Self.color(light: 0x9CC8FA, dark: 0x9CC8FA)
+        // Nearly white at night; on a white card it has to be gray.
+        case .awake, .inBed: Self.color(light: 0xC6CBD5, dark: 0xF1F3F6)
         }
+    }
+
+    /// The same blue, dark enough to be read on white.
+    var textColor: Color { self == .rem ? Self.color(light: 0x2F62A8, dark: 0x9CC8FA) : color }
+
+    private static func color(light: Int, dark: Int) -> Color {
+        Color(uiColor: UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
+        })
     }
 }
 
@@ -34,58 +44,6 @@ extension TimeInterval {
     var sleepText: String {
         let minutes = Int((self / 60).rounded())
         return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
-    }
-}
-
-/// The night as a horizontal timeline: one colored stretch per stage.
-struct SleepTimelineBar: View {
-    let night: SleepNight
-    var height: CGFloat = 14
-
-    var body: some View {
-        GeometryReader { geo in
-            let span = max(night.end.timeIntervalSince(night.start), 1)
-            ZStack(alignment: .leading) {
-                Capsule().fill(AppColors.surface)
-                ForEach(Array(night.segments.enumerated()), id: \.offset) { _, seg in
-                    Rectangle()
-                        .fill(seg.stage.color.opacity(seg.stage == .inBed ? 0.35 : 1))
-                        .frame(width: max(1, geo.size.width * seg.duration / span))
-                        .offset(x: geo.size.width * seg.start.timeIntervalSince(night.start) / span)
-                }
-            }
-            .clipShape(Capsule())
-        }
-        .frame(height: height)
-        .accessibilityElement()
-        .accessibilityLabel("Sleep stages from \(night.start.formatted(date: .omitted, time: .shortened)) to \(night.end.formatted(date: .omitted, time: .shortened))")
-    }
-}
-
-/// Minutes and share per stage, as a legend.
-struct SleepStageLegend: View {
-    let night: SleepNight
-
-    var body: some View {
-        let stages: [SleepStage] = night.hasStages ? [.deep, .core, .rem, .awake] : [.asleep, .awake]
-        HStack(alignment: .top, spacing: AppSpacing.md) {
-            ForEach(stages, id: \.self) { stage in
-                let t = stage == .asleep ? night.asleep : night.time(in: stage)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Circle().fill(stage.color).frame(width: 8, height: 8)
-                        Text(stage.label).font(AppTypography.caption).foregroundStyle(AppColors.secondaryText)
-                    }
-                    Text(t.sleepText).font(AppTypography.subheadline.weight(.semibold).monospacedDigit())
-                    if stage != .awake, night.asleep > 0 {
-                        Text((t / night.asleep).formatted(.percent.precision(.fractionLength(0))))
-                            .font(AppTypography.caption)
-                            .foregroundStyle(AppColors.secondaryText)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
     }
 }
 

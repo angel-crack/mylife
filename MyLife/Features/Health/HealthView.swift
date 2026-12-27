@@ -78,8 +78,8 @@ struct HealthView: View {
                 }
                 if let night = health.lastNight {
                     SleepNightSummary(night: night)
-                    SleepTimelineBar(night: night)
-                    SleepStageLegend(night: night)
+                    SleepHypnogram(night: night, height: 130).padding(.vertical, AppSpacing.xs)
+                    SleepStageBars(night: night)
                 } else {
                     Text(health.nights.isEmpty ? "No sleep data yet. Wear your Apple Watch to bed or set up Sleep in the Health app." : "No sleep recorded last night.")
                         .font(AppTypography.subheadline)

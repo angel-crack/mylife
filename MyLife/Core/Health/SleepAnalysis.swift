@@ -23,7 +23,7 @@ enum SleepStage: Int, Codable, CaseIterable, Comparable {
         case .inBed: "In bed"
         case .awake: "Awake"
         case .asleep: "Asleep"
-        case .core: "Core"
+        case .core: "Light"
         case .rem: "REM"
         case .deep: "Deep"
         }
@@ -67,6 +67,36 @@ struct SleepNight: Identifiable, Hashable, Codable {
     var sleepWindow: TimeInterval { wakeUp.timeIntervalSince(sleepOnset) }
     /// Stage data exists (Apple Watch); otherwise only asleep/in bed (iPhone, other apps).
     var hasStages: Bool { deep + rem + core > 0 }
+
+    /// The night as it's drawn: time in bed and short holes are awake, and stretches
+    /// under two minutes join the one before (the Watch records many). For numbers use
+    /// the real segments.
+    var graph: [SleepSegment] {
+        var out: [SleepSegment] = []
+        func add(_ stage: SleepStage, _ start: Date, _ end: Date) {
+            guard end > start else { return }
+            if let last = out.last, last.end == start, last.stage == stage || end.timeIntervalSince(start) < 120 {
+                out[out.count - 1] = SleepSegment(stage: last.stage, start: last.start, end: end)
+            } else {
+                out.append(SleepSegment(stage: stage, start: start, end: end))
+            }
+        }
+        for s in segments {
+            if let last = out.last, s.start > last.end, s.start.timeIntervalSince(last.end) <= Self.longestHole { add(.awake, last.end, s.start) }
+            add(s.stage == .inBed ? .awake : s.stage, s.start, s.end)
+        }
+        return out
+    }
+
+    /// From going to bed to getting up, without the hours between two separate sleeps.
+    var total: TimeInterval {
+        zip(segments, segments.dropFirst()).reduce(segments.reduce(0) { $0 + $1.duration }) { sum, pair in
+            let hole = pair.1.start.timeIntervalSince(pair.0.end)
+            return hole <= Self.longestHole ? sum + hole : sum
+        }
+    }
+
+    private static let longestHole: TimeInterval = 2 * 3600
 
     /// Share of the sleep window spent asleep.
     var efficiency: Double {
