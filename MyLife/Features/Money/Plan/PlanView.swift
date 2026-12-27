@@ -13,6 +13,7 @@ struct PlanView: View {
     let period: BudgetPeriod
     @State private var editing = false
     @State private var asking = false
+    @State private var addingProject = false
 
     var body: some View {
         let math = store.planMath
@@ -33,6 +34,7 @@ struct PlanView: View {
                     }
                     if !MoneyAlerts.shared.isOn, !MoneyAlerts.shared.wasOffered { offer }
                     budgets(summary)
+                    projects(math)
                     origin(summary)
                 } else {
                     noIncome
@@ -42,6 +44,7 @@ struct PlanView: View {
         }
         .refreshable { await store.load() }
         .task(id: period) { await store.ensureLoaded(.budget(period)) }
+        .sheet(isPresented: $addingProject) { NavigationStack { ProjectEditor(project: nil, period: store.currentPeriod) } }
         .sheet(isPresented: $asking) { NavigationStack { SpendCheckView() } }
         #if DEBUG
         .task(id: store.plan) { if store.plan != nil, UserDefaults.standard.string(forKey: "ask") != nil { asking = true } }
@@ -85,6 +88,7 @@ struct PlanView: View {
         var out: [String] = []
         let missing = store.leftOut(of: period)
         if missing > 0 { out.append("\(missing) movement\(missing == 1 ? "" : "s") not counted: no amount yet, or not in pesos.") }
+        if store.projectsFailed { out.append("Your projects couldn't be read, so nothing is set aside for them here.") }
         if let last = store.transactions.map(\.date).max() { out.append("Last movement \(last.formatted(.relative(presentation: .named))).") }
         return out
     }
@@ -148,6 +152,51 @@ struct PlanView: View {
         .contentShape(Rectangle())
     }
 
+    // MARK: Projects
+
+    @ViewBuilder
+    private func projects(_ math: PlanMath) -> some View {
+        if let all = store.projects {
+            let open = all.filter(\.isOpen)
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                HStack {
+                    Text("Projects").fontWeight(.semibold).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    if !open.isEmpty { Button("New") { addingProject = true } }
+                }
+                .font(AppTypography.subheadline)
+                .padding(.horizontal, AppSpacing.xs)
+                card {
+                    if open.isEmpty {
+                        Button { addingProject = true } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Save for something").fontWeight(.medium)
+                                Text("A trip, a laptop, an emergency fund. Dawn sets the money aside in each period.").font(.footnote).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, AppSpacing.md)
+                            .contentShape(Rectangle())
+                        }
+                    }
+                    ForEach(open) { project in
+                        if project.id != open.first?.id { Divider() }
+                        NavigationLink { ProjectDetailView(projectId: project.id) } label: {
+                            ProjectRow(project: project, status: math.status(of: project, through: store.currentPeriod))
+                        }
+                    }
+                    if open.count < all.count {
+                        Divider()
+                        NavigationLink { FinishedProjectsView() } label: {
+                            Text("Finished (\(all.count - open.count))").foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, AppSpacing.md).contentShape(Rectangle())
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: Where it comes from
 
     private func origin(_ s: PlanMath.Summary) -> some View {
@@ -170,6 +219,11 @@ struct PlanView: View {
                     PlanLine(title: "Fixed expenses", detail: "Kept aside, paid or not", value: "− \(money(s.fixed))")
                 }
                 Divider()
+                if s.projects != 0 {
+                    PlanLine(title: "Projects", detail: s.projects > 0 ? "Set aside in this period" : "Left over from a finished one",
+                             value: "\(s.projects > 0 ? "−" : "+") \(money(abs(s.projects)))")
+                    Divider()
+                }
                 PlanLine(title: "To spend", detail: "\(money(s.spent)) spent so far", value: money(s.toSpend ?? 0))
             }
         }
@@ -230,8 +284,8 @@ struct PlanView: View {
 }
 
 enum PlanText {
-    /// Whole pesos: cents only add noise to a plan.
-    static func money(_ minor: Int) -> String { CurrencyFormatting.text(minor: minor / 100 * 100) }
+    /// Whole pesos: cents only add noise to a plan. The sign and the number stay on one line.
+    static func money(_ minor: Int) -> String { CurrencyFormatting.text(minor: minor / 100 * 100).replacingOccurrences(of: " ", with: "\u{00A0}") }
 }
 
 struct PlanLine: View {
@@ -278,7 +332,7 @@ struct BudgetDetailView: View {
         let status = store.planMath.summary(period, now: Date()).budgets.first { $0.id == categoryId }
         let fixedIds = Set(store.fixedExpenses.filter(\.active).map(\.id))
         let items = store.transactions
-            .filter { $0.categoryId == categoryId && $0.date >= period.start && $0.date < period.end && !($0.fixedExpenseId.map(fixedIds.contains) ?? false) }
+            .filter { $0.categoryId == categoryId && $0.date >= period.start && $0.date < period.end && $0.projectId == nil && !($0.fixedExpenseId.map(fixedIds.contains) ?? false) }
             .sorted { $0.date > $1.date }
         List {
             if let status {

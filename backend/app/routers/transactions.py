@@ -42,6 +42,8 @@ class TransactionPatch(BaseModel):
     description: str | None = Field(default=None, min_length=1, max_length=120)
     # Pays this fixed expense (null unlinks).
     fixedExpenseId: str | None = None
+    # Paid with what this project saved (null unlinks). It can't also pay a fixed expense.
+    projectId: str | None = None
     # Put in this wallet by hand (null: back to matching by sources).
     walletId: str | None = None
     # Money moved to (or, for money in, from) another of your wallets: a card
@@ -74,6 +76,8 @@ class TransactionOut(BaseModel):
     categorySource: str | None = None  # "rule" or "manual"
     # The fixed expense this transaction pays (set by a rule or by hand).
     fixedExpenseId: str | None = None
+    # The project it was paid from (or, for money back, returned to).
+    projectId: str | None = None
     # Wallet chosen by hand (otherwise the app matches it by the wallets' sources).
     walletId: str | None = None
     # The other wallet when this moves money between your own wallets.
@@ -132,6 +136,7 @@ async def list_transactions(
     request: Request,
     from_: Annotated[datetime | None, Query(alias="from")] = None,
     to: datetime | None = None,
+    inProject: bool = False,
     limit: Annotated[int, Query(ge=1, le=5000)] = 200,
 ) -> list[TransactionOut]:
     query: dict = {"ownerSub": principal.sub, **duplicates.ACTIVE}
@@ -139,6 +144,8 @@ async def list_transactions(
         # Unparsed messages have no occurredAt: fall back to when they arrived.
         rng = {k: v for k, v in (("$gte", from_), ("$lt", to)) if v is not None}
         query["$or"] = [{"occurredAt": rng}, {"occurredAt": None, "receivedAt": rng}]
+    if inProject:
+        query["projectId"] = {"$type": "string"}
     cursor = request.app.state.db.transactions.find(query).sort([("occurredAt", -1), ("receivedAt", -1)]).limit(limit)
     return [_out(d) async for d in cursor]
 
@@ -350,6 +357,18 @@ async def update_transaction(transaction_id: str, patch: TransactionPatch, princ
             if await db.fixedExpenses.count_documents({"_id": fixed_id, "ownerSub": principal.sub}, limit=1) == 0:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unknown fixed expense")
             update["$set"]["fixedExpenseId"] = fixed_id
+            if not changes.get("projectId"):
+                changes["projectId"] = None
+    if "projectId" in changes:
+        project_id = changes.pop("projectId")
+        if project_id is None:
+            update.setdefault("$unset", {})["projectId"] = ""
+        else:
+            if await db.projects.count_documents({"_id": project_id, "ownerSub": principal.sub}, limit=1) == 0:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unknown project")
+            update["$set"].pop("fixedExpenseId", None)
+            update["$set"]["projectId"] = project_id
+            update.setdefault("$unset", {})["fixedExpenseId"] = ""
     if "walletId" in changes:
         wallet_id = changes.pop("walletId")
         if wallet_id is None:

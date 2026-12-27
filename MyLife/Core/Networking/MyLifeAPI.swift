@@ -35,6 +35,7 @@ struct RemoteTransaction: Codable, Identifiable, Hashable {
     let dupGroup: String?
     let dupStatus: String?
     let fixedExpenseId: String?
+    let projectId: String?
     let walletId: String?
     let transferWalletId: String?
     let note: String?
@@ -453,6 +454,8 @@ struct TransactionEdit {
     var description: String?
     /// Link to a fixed expense (.set) or unlink (.clear).
     var fixedExpense: Category?
+    /// Paid from a project (.set) or not (.clear).
+    var project: Category?
     /// Put in a wallet by hand (.set) or back to matching by sources (.clear).
     var wallet: Category?
     /// Money moved to (or from) another of your wallets (.set) or not (.clear).
@@ -475,6 +478,11 @@ struct TransactionEdit {
         switch fixedExpense {
         case .set(let id): out["fixedExpenseId"] = id
         case .clear: out["fixedExpenseId"] = NSNull()
+        case nil: break
+        }
+        switch project {
+        case .set(let id): out["projectId"] = id
+        case .clear: out["projectId"] = NSNull()
         case nil: break
         }
         switch wallet {
@@ -569,6 +577,11 @@ final class MyLifeAPI {
         var query = [URLQueryItem(name: "limit", value: String(limit))]
         if let from { query.append(URLQueryItem(name: "from", value: from.ISO8601Format())) }
         return try await send("GET", "v1/transactions", query: query)
+    }
+
+    /// Everything paid from a project, however old.
+    func projectTransactions() async throws -> [RemoteTransaction] {
+        try await send("GET", "v1/transactions", query: [URLQueryItem(name: "inProject", value: "true"), URLQueryItem(name: "limit", value: "5000")])
     }
 
     func setExcluded(_ excluded: Bool, id: String) async throws -> RemoteTransaction {
@@ -761,6 +774,23 @@ final class MyLifeAPI {
 
     func deleteFixedExpense(id: String) async throws {
         try await sendNoContent("DELETE", "v1/fixed-expenses/\(id)")
+    }
+
+    // MARK: Projects
+
+    func projects() async throws -> [Project] {
+        try await send("GET", "v1/projects")
+    }
+
+    /// Creates it when it has no id yet.
+    func saveProject(_ project: Project) async throws -> Project {
+        let body = try Self.encoder.encode(project)
+        if project.id.isEmpty { return try await send("POST", "v1/projects", body: body) }
+        return try await send("PUT", "v1/projects/\(project.id)", body: body)
+    }
+
+    func deleteProject(id: String) async throws {
+        try await sendNoContent("DELETE", "v1/projects/\(id)")
     }
 
     // MARK: Categories

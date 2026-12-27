@@ -86,7 +86,7 @@ async def merge(db: AsyncDatabase, owner_sub: str, remove_id: str, keep_id: str)
         return None
     now = datetime.now(UTC)
     inherit = {}
-    for key in ("categoryId", "categorySource", "ruleId", "note", "merchantAlias"):
+    for key in ("categoryId", "categorySource", "ruleId", "note", "merchantAlias", "projectId"):
         if keep.get(key) is None and remove.get(key) is not None:
             inherit[key] = remove[key]
     await db.transactions.update_one(

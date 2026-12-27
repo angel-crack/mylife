@@ -45,6 +45,12 @@ final class MoneyStore {
     private(set) var fixedExpenses: [FixedExpense] = []
     /// nil until it has been read from the server (never save over a plan that wasn't).
     private(set) var plan: MoneyPlan?
+    /// nil until read, like the plan.
+    private(set) var projects: [Project]?
+    /// Projects exist but couldn't be read: the plan's figures leave them out.
+    private(set) var projectsFailed = false
+    /// Everything paid from projects, also what's older than the loaded movements.
+    private var projectHistory: [RemoteTransaction] = []
     /// Older movements, only for the plan's estimates (not in any list).
     private var planHistory: [RemoteTransaction]?
     private(set) var wallets: [Wallet] = []
@@ -318,11 +324,60 @@ final class MoneyStore {
 
     /// Apart from the rest: Money still opens if the plan can't be read.
     private func loadPlan() async {
+        try? await loadProjects()
         if let saved = try? await api.moneyPlan() { plan = saved }
         guard planHistory == nil else { return }
         let from = budgetCalendar.period(after: currentPeriod, by: -7).start
         guard let loadedFrom, from < loadedFrom else { return }
         planHistory = try? await api.transactions(from: from, limit: 5000)
+    }
+
+    private func loadProjects() async throws {
+        do {
+            async let all = api.projects()
+            async let paid = api.projectTransactions()
+            (projects, projectHistory) = try await (all, paid)
+            projectsFailed = false
+        } catch APIError.status(404, _) {
+            projects = nil  // a server without projects yet
+            projectsFailed = false
+        } catch {
+            projectsFailed = projects == nil
+            throw error
+        }
+    }
+
+    func project(id: String?) -> Project? {
+        guard let id else { return nil }
+        return projects?.first { $0.id == id }
+    }
+
+    /// What a project paid (and got back), newest first.
+    func movements(of project: Project) -> [RemoteTransaction] {
+        projectMovements.filter { $0.projectId == project.id }.sorted { $0.date > $1.date }
+    }
+
+    private var projectMovements: [RemoteTransaction] {
+        let older = projectHistory.filter { t in loadedFrom.map { t.date < $0 } ?? false }
+        return older + transactions.filter { $0.projectId != nil }
+    }
+
+    func saveProject(_ project: Project) async -> Bool {
+        await run {
+            let saved = try await api.saveProject(project)
+            var all = projects ?? []
+            if let i = all.firstIndex(where: { $0.id == saved.id }) { all[i] = saved } else { all.append(saved) }
+            projects = all
+            MoneyAlerts.shared.markSeen(self)
+        }
+    }
+
+    func deleteProject(_ project: Project) async -> Bool {
+        await run {
+            try await api.deleteProject(id: project.id)
+            projects?.removeAll { $0.id == project.id }
+            await load()  // its movements were unlinked on the server
+        }
     }
 
     @discardableResult
@@ -345,6 +400,8 @@ final class MoneyStore {
             async let saved = api.moneyPlan()
             (transactions, categories, settings) = try await (txs, cats, sets)
             (fixedExpenses, plan) = try await (fixed, saved)
+            // Without them the money left would look bigger than it is: no alert is better.
+            try await loadProjects()
             loadedFrom = from
         }
     }
@@ -358,14 +415,14 @@ final class MoneyStore {
 
     /// Earnings: anything in an income category, or a bank pay notice not sorted yet.
     func isPay(_ t: RemoteTransaction) -> Bool {
-        guard !t.isOutgoing, t.counts, t.transferWalletId == nil, Self.isPesos(t) else { return false }
+        guard !t.isOutgoing, t.counts, t.transferWalletId == nil, t.projectId == nil, Self.isPesos(t) else { return false }
         if let category = category(id: t.categoryId) { return category.kind == "income" }
         return t.kind == "income" || t.parser == "bancolombia.international_in"
     }
 
     /// Money received that nobody has said what it is: it could be pay, a refund or a friend.
     func unsortedIncome(in period: BudgetPeriod) -> [RemoteTransaction] {
-        transactions.filter { !$0.isOutgoing && $0.counts && $0.categoryId == nil && $0.transferWalletId == nil && Self.isPesos($0) && !isPay($0)
+        transactions.filter { !$0.isOutgoing && $0.counts && $0.categoryId == nil && $0.transferWalletId == nil && $0.projectId == nil && Self.isPesos($0) && !isPay($0)
             && $0.date >= period.start && $0.date < period.end }
     }
 
@@ -374,13 +431,15 @@ final class MoneyStore {
     /// Moves between your own wallets (like paying the card) are neither spending nor income.
     var planMath: PlanMath {
         let older = (planHistory ?? []).filter { t in loadedFrom.map { t.date < $0 } ?? false }
-        let movements = (older + transactions).compactMap { t -> PlanMovement? in
+        func movement(_ t: RemoteTransaction) -> PlanMovement? {
             guard t.counts, t.transferWalletId == nil, Self.isPesos(t), let minor = t.amountMinor else { return nil }
-            return PlanMovement(date: t.date, minor: minor, isOut: t.isOutgoing, categoryId: t.categoryId, isPay: isPay(t), fixedId: t.fixedExpenseId)
+            return PlanMovement(date: t.date, minor: minor, isOut: t.isOutgoing, categoryId: t.categoryId, isPay: isPay(t),
+                                fixedId: t.projectId == nil ? t.fixedExpenseId : nil, projectId: t.projectId)
         }
-        return PlanMath(calendar: budgetCalendar, movements: movements, incomeMinor: plan?.incomeMinor, earlyDays: plan?.earlyDays ?? 4,
+        return PlanMath(calendar: budgetCalendar, movements: (older + transactions).compactMap(movement), incomeMinor: plan?.incomeMinor, earlyDays: plan?.earlyDays ?? 4,
                         budgets: Dictionary((plan?.budgets ?? []).map { ($0.categoryId, $0.amountMinor) }, uniquingKeysWith: { a, _ in a }),
-                        fixed: Dictionary(fixedExpenses.filter(\.active).map { ($0.id, $0.amountMinor) }, uniquingKeysWith: { a, _ in a }))
+                        fixed: Dictionary(fixedExpenses.filter(\.active).map { ($0.id, $0.amountMinor) }, uniquingKeysWith: { a, _ in a }),
+                        projects: projects ?? [], projectMovements: projectMovements.compactMap(movement))
     }
 
     /// Movements of `period` the plan can't count: no amount yet, or in another currency.

@@ -13,6 +13,7 @@ struct SpendCheckView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var categoryId: String?
+    @State private var saving = false
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -41,8 +42,12 @@ struct SpendCheckView: View {
 
                 if let check {
                     answer(check, period: period, days: summary.daysLeft)
-                    changes(check)
+                    changes(check, projects: summary.projects > 0)
                     if check.verdict != .yes {
+                        if store.projects != nil {
+                            Button { saving = true } label: { Text("Save for it as a project").fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 8) }
+                                .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                        }
                         Text("Or wait for the new period, \(period.end.formatted(.dateTime.day().month(.wide))).")
                             .font(AppTypography.subheadline).foregroundStyle(.secondary)
                     }
@@ -53,6 +58,7 @@ struct SpendCheckView: View {
             .padding(AppSpacing.lg)
             .frame(maxWidth: .infinity)
         }
+        .sheet(isPresented: $saving) { NavigationStack { ProjectEditor(project: nil, period: period, targetMinor: AmountInput.minorUnits(text)) } }
         .scrollDismissesKeyboard(.interactively)
         .background(AppColors.groupedBackground)
         .navigationTitle("Can I spend this?")
@@ -89,7 +95,7 @@ struct SpendCheckView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func changes(_ c: SpendCheck) -> some View {
+    private func changes(_ c: SpendCheck, projects: Bool) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
             Text("What changes").font(AppTypography.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, AppSpacing.xs)
             VStack(spacing: 0) {
@@ -104,6 +110,10 @@ struct SpendCheckView: View {
                 } else if categoryId != nil {
                     Divider()
                     PlanLine(title: store.category(id: categoryId)?.name ?? "Category", detail: "This category has no budget", value: "")
+                }
+                if projects {
+                    Divider()
+                    PlanLine(title: "Your projects", detail: "Nothing is taken from them", value: "No change")
                 }
             }
             .padding(.horizontal, AppSpacing.lg)

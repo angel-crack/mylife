@@ -22,6 +22,8 @@ struct PlanMovement {
     /// Salary or other earnings, not a refund or a friend paying back.
     var isPay = false
     var fixedId: String?
+    /// Paid with what this project saved (or money back to it).
+    var projectId: String?
 }
 
 struct PlanMath {
@@ -33,6 +35,9 @@ struct PlanMath {
     var budgets: [String: Int] = [:]
     /// Active fixed expenses: id → amount per period.
     var fixed: [String: Int] = [:]
+    var projects: [Project] = []
+    /// Every movement of a project, also those older than `movements`.
+    var projectMovements: [PlanMovement] = []
 
     // MARK: Income
 
@@ -98,6 +103,8 @@ struct PlanMath {
         let income: Income
         /// Fixed expenses at their full amount, or more when they already cost more.
         let fixed: Int
+        /// Set aside for projects in this period.
+        var projects = 0
         /// Everything else spent so far, refunds taken off.
         let spent: Int
         let budgets: [BudgetStatus]
@@ -106,7 +113,7 @@ struct PlanMath {
         let daysLeft: Int
 
         /// To spend in the whole period (nil without any idea of the income).
-        var toSpend: Int? { income.used.map { $0 - fixed } }
+        var toSpend: Int? { income.used.map { $0 - fixed - projects } }
         var left: Int? { toSpend.map { $0 - spent } }
         var perDay: Int? { left.flatMap { daysLeft > 0 ? max($0, 0) / daysLeft : nil } }
         var budgeted: Int { budgets.reduce(0) { $0 + $1.budget } }
@@ -127,10 +134,10 @@ struct PlanMath {
         }
     }
 
-    /// Spending of a period by category, without fixed expenses; money back in the same category is taken off.
+    /// Spending of a period by category, without fixed expenses or what projects paid; money back in the same category is taken off.
     func spending(in period: BudgetPeriod) -> [String?: Int] {
         var out: [String?: Int] = [:]
-        for m in movements where !m.isPay && m.date >= period.start && m.date < period.end && !isFixed(m) {
+        for m in movements where !m.isPay && m.date >= period.start && m.date < period.end && !isFixed(m) && m.projectId == nil {
             if m.isOut { out[m.categoryId, default: 0] += m.minor } else if m.categoryId != nil { out[m.categoryId, default: 0] -= m.minor }
         }
         return out
@@ -147,7 +154,8 @@ struct PlanMath {
         let cal = calendar.calendar
         let days = cal.dateComponents([.day], from: period.start, to: period.end).day ?? 0
         let left = cal.dateComponents([.day], from: max(cal.startOfDay(for: now), period.start), to: period.end).day ?? 0
-        return Summary(income: income(in: period, now: now), fixed: committed, spent: spending.values.reduce(0, +),
+        return Summary(income: income(in: period, now: now), fixed: committed,
+                       projects: projects.reduce(0) { $0 + status(of: $1, through: period).taken }, spent: spending.values.reduce(0, +),
                        budgets: budgets.map { BudgetStatus(id: $0.key, budget: $0.value, spent: spending[$0.key] ?? 0) }
                            .sorted { ($0.isOver ? 0 : 1, -$0.share, $0.id) < ($1.isOver ? 0 : 1, -$1.share, $1.id) },
                        days: days, daysLeft: max(left, 0))

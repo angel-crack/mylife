@@ -42,6 +42,11 @@ struct BudgetCalendar {
 
     static func key(year: Int, month: Int) -> String { String(format: "%04d-%02d", year, month) }
 
+    static func key(after key: String) -> String {
+        let p = key.split(separator: "-").compactMap { Int($0) }
+        return p[1] == 12 ? Self.key(year: p[0] + 1, month: 1) : Self.key(year: p[0], month: p[1] + 1)
+    }
+
     static func dayString(_ date: Date, calendar: Calendar = .current) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)

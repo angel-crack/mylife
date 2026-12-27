@@ -161,6 +161,21 @@ struct TransactionDetailView: View {
                         Label("Pays fixed expense", systemImage: "pin")
                     }
                 }
+                let projects = (store.projects ?? []).filter { $0.isOpen || $0.id == t.projectId }
+                if !projects.isEmpty {
+                    Picker(selection: Binding(
+                        get: { t.projectId },
+                        set: { id in
+                            let link: TransactionEdit.Category = if let id { .set(id) } else { .clear }
+                            Task { await store.update(t, TransactionEdit(project: link)) }
+                        }
+                    )) {
+                        Text("None").tag(String?.none)
+                        ForEach(projects) { p in Text(p.name).tag(Optional(p.id)) }
+                    } label: {
+                        Label(t.isOutgoing ? "Paid from project" : "Money back to project", systemImage: "target")
+                    }
+                }
             } footer: {
                 Text("A rule puts future transactions like this one in a category automatically.")
             }
