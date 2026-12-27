@@ -19,6 +19,8 @@ final class PersistedVisit {
     var longitude: Double
     var accuracy: Double
     var createdAt: Date
+    /// The place you said this visit was at (overrides the coordinates). Optional so older stores migrate.
+    var placeId: UUID?
 
     init(id: UUID = UUID(), arrival: Date, departure: Date?, latitude: Double, longitude: Double, accuracy: Double) {
         self.id = id
@@ -32,11 +34,18 @@ final class PersistedVisit {
 
     /// As a finished record (an ongoing visit ends "now").
     func record(now: Date = Date()) -> VisitRecord {
-        VisitRecord(id: id, arrival: arrival, departure: departure ?? now, point: GeoPoint(latitude: latitude, longitude: longitude))
+        VisitRecord(id: id, arrival: arrival, departure: max(departure ?? now, arrival), point: GeoPoint(latitude: latitude, longitude: longitude), placeId: placeId)
+    }
+
+    /// All visits as records, oldest first. iOS sometimes never reports a departure:
+    /// that visit ended, at the latest, when the next one started.
+    static func records(_ visits: [PersistedVisit], now: Date = Date()) -> [VisitRecord] {
+        let sorted = visits.sorted { $0.arrival < $1.arrival }
+        return sorted.enumerated().map { i, v in v.record(now: i + 1 < sorted.count ? sorted[i + 1].arrival : now) }
     }
 }
 
-/// A place you named ("Home", "Gym"…): a center and a radius.
+/// A place ("Home", "Gym"…): a center and a radius. Registered on its own or by you.
 @Model
 final class PersistedPlace {
     @Attribute(.unique) var id: UUID
@@ -53,6 +62,14 @@ final class PersistedPlace {
     /// Fixed-expense payments you chose to count here anyway (they aren't
     /// linked to places by default: paying a bill isn't about where you are).
     var linkedTransactionIds: [String]?
+    /// Registered by the app and not corrected yet.
+    var isAutomatic: Bool?
+    /// Still waiting for a name (there was no connection when it was registered).
+    var needsName: Bool?
+    /// You removed it. It's kept so the same spot isn't registered again.
+    var isRemoved: Bool?
+    /// It turned out to be another place: visits here count there.
+    var mergedInto: UUID?
 
     init(id: UUID = UUID(), name: String, icon: String, colorToken: String, latitude: Double, longitude: Double, radius: Double) {
         self.id = id
@@ -65,6 +82,8 @@ final class PersistedPlace {
         self.createdAt = Date()
     }
 
+    var isVisible: Bool { isRemoved != true && mergedInto == nil }
+    var isUnconfirmed: Bool { isAutomatic == true && isVisible }
     var area: PlaceArea { PlaceArea(id: id, center: GeoPoint(latitude: latitude, longitude: longitude), radius: radius) }
 }
 

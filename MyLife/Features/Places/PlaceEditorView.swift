@@ -16,6 +16,8 @@ struct PlaceEditorView: View {
     @Environment(\.dismiss) private var dismiss
 
     let place: PersistedPlace?
+    /// Visits that were here, whatever their coordinates say.
+    var visitIds: [UUID] = []
 
     @State private var center: CLLocationCoordinate2D
     @State private var camera: MapCameraPosition
@@ -26,12 +28,14 @@ struct PlaceEditorView: View {
     @State private var radius: Double
     @State private var confirmDelete = false
     @State private var search = PlaceSearch()
+    @State private var nearby: [NearbyPlace] = []
     @FocusState private var searching: Bool
 
     /// - Parameters:
     ///   - center: where to start (a suggestion's center, the place's center, or nil for your location).
-    init(place: PersistedPlace?, center: GeoPoint?, suggestedName: String?) {
+    init(place: PersistedPlace?, center: GeoPoint?, suggestedName: String?, visitIds: [UUID] = []) {
         self.place = place
+        self.visitIds = visitIds
         let start = center?.coordinate
             ?? LocationTracker.shared.lastKnownLocation?.coordinate
             ?? CLLocationCoordinate2D(latitude: 4.711, longitude: -74.072)  // Bogotá, if nothing is known
@@ -96,6 +100,20 @@ struct PlaceEditorView: View {
                     CategoryBadge(icon: icon, tint: color.color, size: 40)
                     TextField("Name (Home, Work, Gym…)", text: $name).font(AppTypography.headline)
                 }
+                if !nearby.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: AppSpacing.sm) {
+                            ForEach(nearby) { spot in
+                                Button { choose(spot) } label: {
+                                    Label("\(spot.name) · \(spot.meters.distanceText)", systemImage: spot.icon).font(AppTypography.subheadline)
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                    }
+                }
+            } footer: {
+                if !nearby.isEmpty { Text("Near the pin. Choosing one moves the pin there.") }
             }
 
             Section("Color") {
@@ -127,7 +145,7 @@ struct PlaceEditorView: View {
                 Section {
                     Button("Delete Place", role: .destructive) { confirmDelete = true }
                 } footer: {
-                    Text("Your visits stay; they show up as suggestions again.")
+                    Text("Your visits stay in the Timeline. Dawn won't register this spot again by itself; you can add it by hand.")
                 }
                 .confirmationDialog("Delete “\(place.name)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
                     Button("Delete", role: .destructive) {
@@ -139,13 +157,16 @@ struct PlaceEditorView: View {
         }
         .navigationTitle(place == nil ? "New Place" : "Edit Place")
         .navigationBarTitleDisplayMode(.inline)
-        .task { if address == nil { await lookUpAddress() } }
+        .task {
+            if address == nil { await lookUpAddress() }
+            nearby = Array(await PlaceNamer.nearby(GeoPoint(latitude: center.latitude, longitude: center.longitude), radius: 150).prefix(8))
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") {
                     store.savePlace(place, name: name.trimmingCharacters(in: .whitespaces), icon: icon, color: color.rawValue,
-                                    center: GeoPoint(latitude: center.latitude, longitude: center.longitude), radius: radius)
+                                    center: GeoPoint(latitude: center.latitude, longitude: center.longitude), radius: radius, visitIds: visitIds)
                     dismiss()
                 }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -208,6 +229,13 @@ struct PlaceEditorView: View {
         search.query = ""
     }
 
+    private func choose(_ spot: NearbyPlace) {
+        name = spot.name
+        if spot.icon != "mappin" { icon = spot.icon }
+        move(to: spot.point.coordinate)
+        Task { await lookUpAddress() }
+    }
+
     private func useMyLocation() {
         guard let location = LocationTracker.shared.lastKnownLocation else { return }
         move(to: location.coordinate)
@@ -223,9 +251,7 @@ struct PlaceEditorView: View {
 
     private func lookUpAddress() async {
         let location = CLLocation(latitude: center.latitude, longitude: center.longitude)
-        guard let request = MKReverseGeocodingRequest(location: location),
-              let item = try? await request.mapItems.first else { return }
-        address = item.address?.shortAddress ?? item.name
+        if let found = await PlaceNamer.address(GeoPoint(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude)) { address = found }
     }
 }
 

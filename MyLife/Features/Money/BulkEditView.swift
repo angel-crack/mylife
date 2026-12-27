@@ -21,6 +21,7 @@ struct BulkEditView: View {
     @State private var pickingCategory = false
     @State private var creatingRule = false
     @State private var message: String?
+    @State private var remembering: MomentRequest?
 
     /// Conditions with a value; an empty filter lists everything.
     private var activeConditions: [RuleCondition] {
@@ -63,7 +64,14 @@ struct BulkEditView: View {
                         .foregroundStyle(AppColors.secondaryText)
                 }
                 ForEach(results) { t in
-                    Button { toggle(t.id) } label: { ResultRow(transaction: t, category: store.category(id: t.categoryId), selected: selected.contains(t.id)) }
+                    HStack(spacing: AppSpacing.md) {
+                        Button { toggle(t.id) } label: { ResultRow(transaction: t, category: store.category(id: t.categoryId), selected: selected.contains(t.id)) }
+                        Button { remembering = MomentRequest(id: t.id, date: t.date, title: t.title, amount: t.amountText) } label: {
+                            Image(systemName: "clock.arrow.circlepath").font(.title3).foregroundStyle(AppColors.accent)
+                        }
+                        .accessibilityLabel("What was I doing?")
+                    }
+                    .buttonStyle(.borderless)
                 }
             } header: {
                 HStack {
@@ -77,6 +85,8 @@ struct BulkEditView: View {
                         .textCase(nil)
                     }
                 }
+            } footer: {
+                if !results.isEmpty { Text("Don't remember one? Tap \(Image(systemName: "clock.arrow.circlepath")) to see where you were and what you were doing.") }
             }
         }
         .navigationTitle("Bulk Edit")
@@ -96,6 +106,12 @@ struct BulkEditView: View {
                     let category: TransactionEdit.Category = if let picked { .set(picked.id) } else { .clear }
                     Task { await apply(category: category, excluded: nil, label: picked?.name ?? "Uncategorized") }
                 }
+            }
+        }
+        .sheet(item: $remembering) { request in
+            NavigationStack {
+                MomentView(request: request)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { remembering = nil } } }
             }
         }
         .sheet(isPresented: $creatingRule) {

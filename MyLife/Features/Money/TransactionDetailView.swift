@@ -165,6 +165,8 @@ struct TransactionDetailView: View {
                 Text("A rule puts future transactions like this one in a category automatically.")
             }
 
+            WhereaboutsSection(date: t.date, title: t.title, transactionId: t.id, amount: t.amountText)
+
             if t.amountMinor != nil { linksSection(t) }
 
             Section {

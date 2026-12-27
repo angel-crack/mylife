@@ -52,6 +52,8 @@ struct VisitRecord: Hashable, Codable {
     let arrival: Date
     let departure: Date
     let point: GeoPoint
+    /// The place you said it was; wins over what the coordinates suggest.
+    var placeId: UUID?
 
     var duration: TimeInterval { departure.timeIntervalSince(arrival) }
 }
@@ -126,12 +128,70 @@ enum MobilityAnalysis {
 
     /// The named place a visit belongs to: the closest one whose area contains it.
     static func place(for visit: VisitRecord, in places: [PlaceArea]) -> PlaceArea? {
-        places.filter { $0.contains(visit.point) }.min { $0.center.distance(to: visit.point) < $1.center.distance(to: visit.point) }
+        if let id = visit.placeId, let chosen = places.first(where: { $0.id == id }) { return chosen }
+        return places.filter { $0.contains(visit.point) }.min { $0.center.distance(to: visit.point) < $1.center.distance(to: visit.point) }
     }
 
     /// Suggestions after removing visits that already belong to a named place.
     static func suggestions(_ visits: [VisitRecord], excluding places: [PlaceArea], radius: Double = 150) -> [PlaceSuggestion] {
         cluster(visits.filter { place(for: $0, in: places) == nil }, radius: radius)
+    }
+
+    /// Average of several readings of the same spot, trusting the precise ones more.
+    static func refinedCenter(_ samples: [(GeoPoint, Double)]) -> GeoPoint? {
+        guard !samples.isEmpty else { return nil }
+        let weights = samples.map { 1 / pow(max($0.1, 10), 2) }
+        let total = weights.reduce(0, +)
+        return GeoPoint(latitude: zip(samples, weights).reduce(0) { $0 + $1.0.0.latitude * $1.1 } / total,
+                        longitude: zip(samples, weights).reduce(0) { $0 + $1.0.0.longitude * $1.1 } / total)
+    }
+
+    /// Just outside a place, within what the reading can be off: it may be that same place.
+    static func isAmbiguous(_ point: GeoPoint, accuracy: Double, places: [PlaceArea]) -> Bool {
+        places.contains { $0.center.distance(to: point) <= $0.radius + min(max(accuracy, 0), 100) }
+    }
+
+    /// Nights spent somewhere: how many times a stay covers 3 in the morning.
+    static func nights(_ visits: [VisitRecord], calendar: Calendar = .current) -> Int {
+        var days: Set<Date> = []
+        for v in visits {
+            var day = calendar.startOfDay(for: v.arrival)
+            while day <= v.departure {
+                if let three = calendar.date(bySettingHour: 3, minute: 0, second: 0, of: day), three >= v.arrival, three <= v.departure { days.insert(day) }
+                guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+                day = next
+            }
+        }
+        return days.count
+    }
+
+    /// The business you were probably at: only when one is clearly closer than the rest.
+    /// `nearby` in any order. nil = can't tell, use the address.
+    static func clearlyNearest(_ nearby: [(name: String, meters: Double)], accuracy: Double) -> String? {
+        let sorted = nearby.sorted { $0.meters < $1.meters }
+        guard let first = sorted.first, first.meters <= min(max(accuracy, 25), 50) else { return nil }
+        if sorted.count > 1, sorted[1].meters < first.meters * 2 + 15 { return nil }
+        return first.name
+    }
+
+    enum Whereabouts: Equatable {
+        case at(UUID)
+        case driving(UUID)
+        /// Not at a known stop: the last one before and the first one after, if they were close in time.
+        case between(UUID?, UUID?)
+    }
+
+    /// Where you were at a moment. The bank's clock and a visit's edges are a few minutes
+    /// off, so being just outside one still counts as being there.
+    static func whereabouts(at date: Date, visits: [VisitRecord], drives: [(id: UUID, start: Date, end: Date)],
+                            margin: TimeInterval = 300, reach: TimeInterval = 3 * 3600) -> Whereabouts {
+        if let v = visits.first(where: { $0.arrival <= date && date <= $0.departure }) { return .at(v.id) }
+        if let d = drives.first(where: { $0.start <= date && date <= $0.end }) { return .driving(d.id) }
+        let gap = { (v: VisitRecord) in date < v.arrival ? v.arrival.timeIntervalSince(date) : date.timeIntervalSince(v.departure) }
+        if let v = visits.filter({ gap($0) <= margin }).min(by: { gap($0) < gap($1) }) { return .at(v.id) }
+        let before = visits.filter { $0.departure < date && gap($0) <= reach }.max { $0.departure < $1.departure }
+        let after = visits.filter { $0.arrival > date && gap($0) <= reach }.min { $0.arrival < $1.arrival }
+        return .between(before?.id, after?.id)
     }
 
     // MARK: Spending

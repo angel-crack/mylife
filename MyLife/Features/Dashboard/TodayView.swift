@@ -11,6 +11,7 @@ import SwiftData
 
 struct TodayView: View {
     @Environment(HealthStore.self) private var health
+    @Environment(MobilityStore.self) private var mobility
     @Environment(TabSelectionStore.self) private var tabSelection
     @Environment(\.scenePhase) private var scenePhase
     @State private var viewModel: TodayViewModel
@@ -217,7 +218,8 @@ private extension TodayView {
                 TodayHeader(title: "Latest", value: latest.count > 4 ? "See all \(latest.count)" : "Timeline") { tabSelection.selection = .timeline }
                 VStack(spacing: AppSpacing.xs) {
                     ForEach(latest.prefix(4)) { event in
-                        EventRow(event: event)
+                        NavigationLink { EventDetailView(event: event) } label: { EventRow(event: event, placeName: mobility.place(for: event)?.name) }
+                            .buttonStyle(.plain)
                         if event.id != latest.prefix(4).last?.id { Divider() }
                     }
                 }

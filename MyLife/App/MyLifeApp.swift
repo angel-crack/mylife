@@ -14,6 +14,9 @@ struct MyLifeApp: App {
     let modelContainer: ModelContainer
     let eventRepository: EventRepository
     let habitRepository: HabitRepository
+    /// Shared by every tab: an expense opens from the Timeline, a place from Money.
+    let money: MoneyStore
+    let mobility: MobilityStore
 
     init() {
         MoneyAlerts.shared.start()
@@ -26,6 +29,8 @@ struct MyLifeApp: App {
             self.modelContainer = container
             self.eventRepository = repository
             self.habitRepository = habitRepository
+            self.money = MoneyStore(eventRepository: repository)
+            self.mobility = MobilityStore(context: container.mainContext)
             // App Intents (Report Transaction) run in this process and get these via @Dependency.
             AppDependencyManager.shared.add(dependency: repository)
             // Sleep from Apple Health shows up in the Timeline as bedtime / wake-up events.
@@ -50,5 +55,8 @@ struct MyLifeApp: App {
         .environment(\.habitRepository, habitRepository)
         .environment(AuthService.shared)
         .environment(HealthStore.shared)
+        .environment(LocationTracker.shared)
+        .environment(money)
+        .environment(mobility)
     }
 }

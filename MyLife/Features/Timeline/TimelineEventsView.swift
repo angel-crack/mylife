@@ -5,7 +5,6 @@
 //  Events grouped by day, colored by kind, with a period and kind filter.
 //
 
-import SwiftData
 import SwiftUI
 
 struct TimelineEventsView: View {
@@ -14,7 +13,7 @@ struct TimelineEventsView: View {
     @Binding var filter: TimelineFilter
     let onRefresh: () -> Void
 
-    @Query private var places: [PersistedPlace]
+    @Environment(MobilityStore.self) private var mobility
     @State private var editing = false
     @State private var customRange = false
 
@@ -50,7 +49,9 @@ struct TimelineEventsView: View {
             ForEach(days, id: \.day) { day in
                 Section {
                     ForEach(day.events) { event in
-                        EventRow(event: event, placeName: placeName(for: event))
+                        NavigationLink { EventDetailView(event: event) } label: {
+                            EventRow(event: event, placeName: mobility.place(for: event)?.name)
+                        }
                     }
                 } header: {
                     HStack {
@@ -134,13 +135,6 @@ struct TimelineEventsView: View {
         if cal.isDateInToday(day) { return "Today" }
         if cal.isDateInYesterday(day) { return "Yesterday" }
         return day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
-    }
-
-    private func placeName(for event: Event) -> String? {
-        guard event.type == .arrivedAtPlace || event.type == .leftPlace,
-              let p = event.payload(as: LocationPayload.self) else { return nil }
-        let point = GeoPoint(latitude: p.latitude, longitude: p.longitude)
-        return places.filter { $0.area.contains(point) }.min { $0.area.center.distance(to: point) < $1.area.center.distance(to: point) }?.name
     }
 }
 

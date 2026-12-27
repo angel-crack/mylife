@@ -47,7 +47,15 @@ final class MobilityStore {
 
     var period: Period = .month { didSet { reload() } }
     private(set) var drives: [PersistedDrive] = []
+    /// The places you see (not removed, not merged into another).
     private(set) var places: [PersistedPlace] = []
+    /// The place of every visit ever recorded, by visit id.
+    private(set) var placeByVisit: [UUID: PersistedPlace] = [:]
+    private var allVisits: [VisitRecord] = []
+    private var accuracy: [UUID: Double] = [:]
+    /// The stay that hasn't ended yet, if any.
+    private var ongoingVisit: UUID?
+    private var allPlaces: [PersistedPlace] = []
     private(set) var visits: [VisitRecord] = []
     private(set) var suggestions: [PlaceSuggestion] = []
     private(set) var addresses: [String: String] = [:]
@@ -61,7 +69,6 @@ final class MobilityStore {
     init(context: ModelContext, calendar: Calendar = .current) {
         self.context = context
         self.calendar = calendar
-        reload()
     }
 
     private var from: Date {
@@ -73,10 +80,20 @@ final class MobilityStore {
     func reload() {
         let from = self.from
         drives = (try? context.fetch(FetchDescriptor<PersistedDrive>(predicate: #Predicate { $0.start >= from }, sortBy: [SortDescriptor(\.start, order: .reverse)]))) ?? []
-        places = (try? context.fetch(FetchDescriptor<PersistedPlace>(sortBy: [SortDescriptor(\.name)]))) ?? []
+        allPlaces = (try? context.fetch(FetchDescriptor<PersistedPlace>(sortBy: [SortDescriptor(\.name)]))) ?? []
+        places = allPlaces.filter(\.isVisible)
         let stored = (try? context.fetch(FetchDescriptor<PersistedVisit>(sortBy: [SortDescriptor(\.arrival)]))) ?? []
-        visits = stored.map { $0.record() }.filter { $0.departure >= from }
-        suggestions = Array(MobilityAnalysis.suggestions(visits, excluding: places.map(\.area)).prefix(8))
+        allVisits = PersistedVisit.records(stored)
+        ongoingVisit = stored.last.flatMap { $0.departure == nil ? $0.id : nil }
+        accuracy = Dictionary(uniqueKeysWithValues: stored.map { ($0.id, $0.accuracy) })
+        let areas = allPlaces.filter { $0.isRemoved != true }.map(\.area)
+        placeByVisit = [:]
+        for v in allVisits {
+            if let area = MobilityAnalysis.place(for: v, in: areas) { placeByVisit[v.id] = resolved(area.id) }
+        }
+        visits = allVisits.filter { $0.departure >= from }
+        // What the app couldn't place by itself: too close to a place you have to be sure.
+        suggestions = Array(MobilityAnalysis.suggestions(visits, excluding: allPlaces.map(\.area)).prefix(8))
         Task { await geocodeSuggestions() }
     }
 
@@ -121,14 +138,13 @@ final class MobilityStore {
 
     func placeName(at point: TrackPoint?) -> String? {
         guard let point else { return nil }
-        return places.first { $0.area.contains(point.point) }?.name
+        return place(at: point.point)?.name
     }
 
     // MARK: Places
 
     func stats(for place: PersistedPlace) -> PlaceStats {
-        let areas = places.map(\.area)
-        let mine = visits.filter { MobilityAnalysis.place(for: $0, in: areas)?.id == place.id }
+        let mine = visits.filter { placeByVisit[$0.id]?.id == place.id }
         var stats = PlaceStats(visits: mine.sorted { $0.arrival > $1.arrival })
         stats.totalTime = mine.reduce(0) { $0 + $1.duration }
         for v in mine {
@@ -154,7 +170,7 @@ final class MobilityStore {
         return stats
     }
 
-    func savePlace(_ place: PersistedPlace?, name: String, icon: String, color: String, center: GeoPoint, radius: Double) {
+    func savePlace(_ place: PersistedPlace?, name: String, icon: String, color: String, center: GeoPoint, radius: Double, visitIds: [UUID] = []) {
         if let place {
             place.name = name
             place.icon = icon
@@ -162,11 +178,14 @@ final class MobilityStore {
             place.latitude = center.latitude
             place.longitude = center.longitude
             place.radius = radius
+            place.isAutomatic = false
+            place.needsName = false
         } else {
-            context.insert(PersistedPlace(name: name, icon: icon, colorToken: color, latitude: center.latitude, longitude: center.longitude, radius: radius))
+            let new = PersistedPlace(name: name, icon: icon, colorToken: color, latitude: center.latitude, longitude: center.longitude, radius: radius)
+            context.insert(new)
+            if !visitIds.isEmpty { return assign(visitIds, to: new) }
         }
-        try? context.save()
-        reload()
+        save()
     }
 
     /// "Not here": a purchase during a visit that shouldn't count for this place (or undo it).
@@ -184,9 +203,122 @@ final class MobilityStore {
         reload()
     }
 
+    /// Kept as removed, so the same spot isn't registered again by itself.
     func deletePlace(_ place: PersistedPlace) {
-        context.delete(place)
+        place.isRemoved = true
+        save()
+    }
+
+    /// The guess was right.
+    func confirm(_ place: PersistedPlace, name: String? = nil, icon: String? = nil) {
+        if let name { place.name = name }
+        if let icon, icon != "mappin" { place.icon = icon }
+        place.isAutomatic = false
+        place.needsName = false
+        save()
+    }
+
+    /// `place` was really `target`: its visits, past and future, count there.
+    func merge(_ place: PersistedPlace, into target: PersistedPlace) {
+        guard place.id != target.id else { return }
+        place.mergedInto = target.id
+        target.unlinkedTransactionIds = Set((target.unlinkedTransactionIds ?? []) + (place.unlinkedTransactionIds ?? [])).sorted()
+        target.linkedTransactionIds = Set((target.linkedTransactionIds ?? []) + (place.linkedTransactionIds ?? [])).sorted()
+        save()
+    }
+
+    /// Says where visits were, whatever their coordinates say.
+    func assign(_ visitIds: [UUID], to place: PersistedPlace) {
+        let stored = (try? context.fetch(FetchDescriptor<PersistedVisit>())) ?? []
+        for v in stored where visitIds.contains(v.id) { v.placeId = place.id }
+        save()
+    }
+
+    private func save() {
         try? context.save()
         reload()
+    }
+
+    /// Follows merges to the place you see now.
+    private func resolved(_ id: UUID) -> PersistedPlace? {
+        var next: UUID? = id
+        for _ in 0..<8 {
+            guard let place = allPlaces.first(where: { $0.id == next }), place.isRemoved != true else { return nil }
+            guard let target = place.mergedInto else { return place }
+            next = target
+        }
+        return nil
+    }
+
+    private func place(at point: GeoPoint) -> PersistedPlace? {
+        let here = VisitRecord(id: UUID(), arrival: .distantPast, departure: .distantPast, point: point)
+        return MobilityAnalysis.place(for: here, in: allPlaces.filter { $0.isRemoved != true }.map(\.area)).flatMap { resolved($0.id) }
+    }
+
+    func nearestPlace(to point: GeoPoint, within meters: Double = 400) -> PersistedPlace? {
+        places.map { ($0, $0.area.center.distance(to: point)) }.filter { $0.1 <= meters }.min { $0.1 < $1.1 }?.0
+    }
+
+    // MARK: From the Timeline
+
+    /// How far off the visit's position may be, in meters.
+    func accuracy(of visit: VisitRecord) -> Double? { accuracy[visit.id].flatMap { $0 > 0 ? $0 : nil } }
+
+    func isOngoing(_ visit: VisitRecord) -> Bool { visit.id == ongoingVisit }
+
+    func visit(for event: Event) -> VisitRecord? {
+        switch event.type {
+        case .arrivedAtPlace: allVisits.last { abs($0.arrival.timeIntervalSince(event.timestamp)) < 120 }
+        case .leftPlace: allVisits.last { abs($0.departure.timeIntervalSince(event.timestamp)) < 120 }
+        default: nil
+        }
+    }
+
+    func place(for event: Event) -> PersistedPlace? {
+        if let visit = visit(for: event) { return placeByVisit[visit.id] }
+        guard event.type.kind == .places, let p = event.payload(as: LocationPayload.self) else { return nil }
+        return place(at: GeoPoint(latitude: p.latitude, longitude: p.longitude))
+    }
+
+    func drive(for event: Event) -> PersistedDrive? {
+        guard event.type.kind == .drives else { return nil }
+        let from = event.timestamp.addingTimeInterval(-300), to = event.timestamp.addingTimeInterval(300)
+        let near = (try? context.fetch(FetchDescriptor<PersistedDrive>(predicate: #Predicate { $0.start <= to && $0.end >= from }))) ?? []
+        let gap = { (d: PersistedDrive) in abs((event.type == .tripStarted ? d.start : d.end).timeIntervalSince(event.timestamp)) }
+        return near.min { gap($0) < gap($1) }
+    }
+
+    /// Where you were at a moment, in words.
+    struct Moment {
+        var title: String
+        var detail: String
+        var visit: VisitRecord?
+        var drive: PersistedDrive?
+        var isKnown = true
+    }
+
+    func moment(at date: Date) -> Moment {
+        let from = date.addingTimeInterval(-86_400)
+        let near = (try? context.fetch(FetchDescriptor<PersistedDrive>(predicate: #Predicate { $0.start <= date && $0.end >= from }))) ?? []
+        let where_ = MobilityAnalysis.whereabouts(at: date, visits: allVisits, drives: near.map { ($0.id, $0.start, $0.end) })
+        let visit = { (id: UUID?) in id.flatMap { id in self.allVisits.first { $0.id == id } } }
+        let name = { (v: VisitRecord) in self.placeByVisit[v.id]?.name ?? "a place without a name" }
+        let time = { (d: Date) in d.formatted(date: .omitted, time: .shortened) }
+        switch where_ {
+        case .at(let id):
+            guard let v = visit(id) else { break }
+            return Moment(title: "At \(name(v))", detail: isOngoing(v) ? "Since \(time(v.arrival))" : "\(time(v.arrival)) – \(time(v.departure)) · \(v.duration.durationText)", visit: v)
+        case .driving(let id):
+            guard let d = near.first(where: { $0.id == id }) else { break }
+            return Moment(title: "Driving", detail: "\(time(d.start)) – \(time(d.end))", drive: d)
+        case .between(let before, let after):
+            let a = visit(before), b = visit(after)
+            if let a, let b {
+                return Moment(title: "Between \(name(a)) and \(name(b))", detail: "Left at \(time(a.departure)), arrived at \(time(b.arrival))", visit: a)
+            }
+            if let a { return Moment(title: "After leaving \(name(a))", detail: "Left at \(time(a.departure))", visit: a) }
+            if let b { return Moment(title: "Before arriving at \(name(b))", detail: "Arrived at \(time(b.arrival))", visit: b) }
+        }
+        return Moment(title: "No location for that time", detail: "Dawn didn't record a stop or a drive around it.", isKnown: false)
     }
 }

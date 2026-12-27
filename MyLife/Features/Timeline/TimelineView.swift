@@ -10,9 +10,7 @@ struct TimelineView: View {
     @State private var viewModel: TimelineViewModel
     @State private var section: Section = .timeline
     @State private var timelineFilter = TimelineFilter()
-    @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
-    @State private var mobility: MobilityStore?
     private let tracker = LocationTracker.shared
 
     enum Section: Hashable { case timeline, drives, places }
@@ -35,21 +33,15 @@ struct TimelineView: View {
 
                 switch section {
                 case .timeline: timeline
-                case .drives: if mobility != nil { DrivesView() }
-                case .places: if mobility != nil { PlacesView() }
+                case .drives: DrivesView()
+                case .places: PlacesView()
                 }
             }
             .navigationTitle(section == .timeline ? "Timeline" : (section == .drives ? "Drives" : "Places"))
             .background(AppColors.groupedBackground)
         }
-        // On the stack itself: screens pushed from Drives/Places (drive and place
-        // detail) read the environment of the NavigationStack, not of the list.
-        .environment(mobility)
-        .environment(tracker)
-        .onAppear { if mobility == nil { mobility = MobilityStore(context: modelContext) } }
         .task { await tracker.refreshDrives() }
         .onChange(of: tracker.revision) { _, _ in
-            mobility?.reload()
             viewModel.refresh()
         }
         .onChange(of: scenePhase) { _, phase in

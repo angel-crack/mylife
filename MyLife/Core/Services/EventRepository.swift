@@ -24,6 +24,11 @@ final class EventRepository {
     func fetchEvents(for date: Date, calendar: Calendar = .current) throws -> [Event] {
         let start = calendar.startOfDay(for: date)
         guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return [] }
+        return try fetchEvents(from: start, to: end)
+    }
+
+    /// Oldest first; `end` not included.
+    func fetchEvents(from start: Date, to end: Date) throws -> [Event] {
         let descriptor = FetchDescriptor<PersistedEvent>(
             predicate: #Predicate { record in
                 record.timestamp >= start && record.timestamp < end

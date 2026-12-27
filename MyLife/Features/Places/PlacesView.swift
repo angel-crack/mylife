@@ -41,13 +41,20 @@ struct PlacesView: View {
                     SectionHeader(title: "Your places", actionTitle: "Add Place") { addingPlace = true }
                     if store.places.isEmpty {
                         AppCard {
-                            Text("Name the places where you spend time from the suggestions below, or tap **Add Place** to set one yourself, to see how long you stay and how much you spend there.")
+                            Text("Places appear here by themselves after you stay somewhere for ten minutes or more. You can rename, move or merge them, or tap **Add Place** to set one yourself.")
                                 .font(AppTypography.subheadline)
                                 .foregroundStyle(AppColors.secondaryText)
                         }
                     }
                     let ranked = store.places.map { ($0, store.stats(for: $0)) }.sorted { $0.1.totalTime > $1.1.totalTime }
-                    ForEach(ranked, id: \.0.id) { place, stats in
+                    let waiting = store.places.filter(\.isUnconfirmed).count
+                    if waiting > 0 {
+                        Text("\(waiting) registered automatically. Open one to say if it's right.")
+                            .font(AppTypography.caption)
+                            .foregroundStyle(AppColors.secondaryText)
+                    }
+                    // An automatic place you didn't visit in this period is only noise here.
+                    ForEach(ranked.filter { !$0.0.isUnconfirmed || !$0.1.visits.isEmpty }, id: \.0.id) { place, stats in
                         NavigationLink { PlaceDetailView(place: place) } label: { PlaceRow(place: place, stats: stats) }
                             .buttonStyle(.plain)
                     }
@@ -55,7 +62,7 @@ struct PlacesView: View {
 
                 if !store.suggestions.isEmpty {
                     VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                        SectionHeader(title: "Where you spend time")
+                        SectionHeader(title: "Not sure about these")
                         ForEach(store.suggestions) { suggestion in
                             AppCard {
                                 HStack {
@@ -68,6 +75,12 @@ struct PlacesView: View {
                                             .foregroundStyle(AppColors.secondaryText)
                                     }
                                     Spacer()
+                                    if let near = store.nearestPlace(to: suggestion.center) {
+                                        Button("It's \(near.name)") { store.assign(suggestion.visits.map(\.id), to: near) }
+                                            .buttonStyle(.bordered)
+                                            .controlSize(.small)
+                                            .lineLimit(1)
+                                    }
                                     Button("Name It") { naming = suggestion }
                                         .buttonStyle(.bordered)
                                         .controlSize(.small)
@@ -77,7 +90,7 @@ struct PlacesView: View {
                     }
                 } else if tracker.isEnabled && store.places.isEmpty {
                     AppCard {
-                        Text("No frequent places yet. iOS reports visits after you stay somewhere for a while; suggestions show up within a day or two.")
+                        Text("No places yet. iOS reports a visit after you stay somewhere for a while; the first ones show up within a day or two.")
                             .font(AppTypography.subheadline)
                             .foregroundStyle(AppColors.secondaryText)
                     }
@@ -100,7 +113,7 @@ struct PlacesView: View {
         }
         .sheet(item: $naming) { suggestion in
             NavigationStack {
-                PlaceEditorView(place: nil, center: suggestion.center, suggestedName: store.addresses[suggestion.id])
+                PlaceEditorView(place: nil, center: suggestion.center, suggestedName: store.addresses[suggestion.id], visitIds: suggestion.visits.map(\.id))
             }
         }
     }
@@ -116,7 +129,7 @@ private struct PlaceRow: View {
                 CategoryBadge(icon: place.icon, tint: place.tint, size: 38)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(place.name).font(AppTypography.headline)
-                    Text("\(stats.visits.count) visit\(stats.visits.count == 1 ? "" : "s") · avg \(stats.averageStay.durationText)")
+                    Text("\(stats.visits.count) visit\(stats.visits.count == 1 ? "" : "s") · avg \(stats.averageStay.durationText)\(place.isUnconfirmed ? " · Automatic" : "")")
                         .font(AppTypography.caption)
                         .foregroundStyle(AppColors.secondaryText)
                 }
@@ -139,6 +152,9 @@ struct PlaceDetailView: View {
     @Environment(MobilityStore.self) private var store
     let place: PersistedPlace
     @State private var editing = false
+    @State private var nearby: [NearbyPlace] = []
+    @State private var merging: PersistedPlace?
+    @Environment(\.dismiss) private var dismiss
 
     private let weekdays = Calendar.current.shortWeekdaySymbols
 
@@ -155,6 +171,8 @@ struct PlaceDetailView: View {
                 .frame(height: 200)
                 .listRowInsets(EdgeInsets())
             }
+
+            if place.isUnconfirmed { guessSection }
 
             Section("Time here · \(store.period.label)") {
                 LabeledContent("Total", value: stats.totalTime.durationText)
@@ -218,18 +236,41 @@ struct PlaceDetailView: View {
 
             Section("Recent visits") {
                 ForEach(stats.visits.prefix(15), id: \.id) { v in
-                    HStack {
+                    NavigationLink { VisitDetailView(visit: v) } label: { HStack {
                         Text(v.arrival.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))
                         Spacer()
                         Text(v.duration.durationText).monospacedDigit().foregroundStyle(AppColors.secondaryText)
-                    }
+                    } }
                     .font(AppTypography.subheadline)
                 }
             }
         }
         .navigationTitle(place.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .primaryAction) { Button("Edit") { editing = true } } }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { Button("Edit") { editing = true } }
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Menu("It's the Same as…") {
+                        ForEach(others) { p in Button { merging = p } label: { Label(p.name, systemImage: p.icon) } }
+                    }
+                    .disabled(others.isEmpty)
+                } label: { Image(systemName: "ellipsis.circle") }
+                .accessibilityLabel("More")
+            }
+        }
+        .confirmationDialog("Merge “\(place.name)” into “\(merging?.name ?? "")”?", isPresented: Binding(get: { merging != nil }, set: { if !$0 { merging = nil } }), titleVisibility: .visible, presenting: merging) { target in
+            Button("Merge") {
+                store.merge(place, into: target)
+                dismiss()
+            }
+        } message: { target in
+            Text("Its visits, and the next ones at this spot, will count at \(target.name).")
+        }
+        .onChange(of: place.isVisible) { _, visible in if !visible { dismiss() } }
+        .task {
+            if place.isUnconfirmed { nearby = Array(await PlaceNamer.nearby(place.area.center, radius: 150).prefix(5)) }
+        }
         .sheet(isPresented: $editing) {
             NavigationStack { PlaceEditorView(place: place, center: place.area.center, suggestedName: nil) }
         }
@@ -237,6 +278,32 @@ struct PlaceDetailView: View {
 }
 
 extension PlaceDetailView {
+    /// Closest first: a duplicate is almost always next door.
+    fileprivate var others: [PersistedPlace] {
+        let here = place.area.center
+        return Array(store.places.filter { $0.id != place.id }.sorted { $0.area.center.distance(to: here) < $1.area.center.distance(to: here) }.prefix(12))
+    }
+
+    fileprivate var guessSection: some View {
+        Section {
+            Button { store.confirm(place) } label: { Label("Yes, it's \(place.name)", systemImage: "checkmark.circle.fill") }
+            ForEach(nearby.filter { $0.name != place.name }) { spot in
+                Button { store.confirm(place, name: spot.name, icon: spot.icon) } label: {
+                    HStack {
+                        Label(spot.name, systemImage: spot.icon)
+                        Spacer()
+                        Text(spot.meters.distanceText).foregroundStyle(AppColors.secondaryText)
+                    }
+                }
+            }
+            Button { editing = true } label: { Label("Something else…", systemImage: "pencil") }
+        } header: {
+            Text("Is this right?")
+        } footer: {
+            Text("Dawn registered this place by itself. These are the businesses Apple Maps has around it.")
+        }
+    }
+
     fileprivate func spendRow(_ item: SpendItem) -> some View {
         let t = store.transactions[item.id]
         return HStack {

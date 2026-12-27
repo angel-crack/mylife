@@ -32,6 +32,8 @@ final class LocationTracker: NSObject {
     @ObservationIgnored private var eventRepository: EventRepository?
     @ObservationIgnored private var lastMovingAt = Date()
     @ObservationIgnored private var wantsAlways = false
+    /// The visit waiting for a more precise position.
+    @ObservationIgnored private var refining: PersistedVisit?
 
     private static let enabledKey = "locationTrackingEnabled"
     var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
@@ -156,6 +158,36 @@ final class LocationTracker: NSObject {
         revision += 1
     }
 
+    // MARK: Places
+
+    /// Registers the places of new visits (see `PlaceRegistrar`).
+    func registerPlaces() async {
+        guard let context, await PlaceRegistrar.shared.run(context) else { return }
+        revision += 1
+    }
+
+    /// iOS places a visit within a hundred meters or so. While you're still there,
+    /// one GPS reading puts it on the right building.
+    private func refine(_ visit: PersistedVisit) {
+        guard !isRecordingDrive else { return }
+        refining = visit
+        manager.desiredAccuracy = kCLLocationAccuracyBest
+        manager.requestLocation()
+    }
+
+    private func applyRefinement(_ locations: [CLLocation]) {
+        guard let visit = refining,
+              let fix = locations.last(where: { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= 65 && abs($0.timestamp.timeIntervalSinceNow) < 120 }) else { return }
+        refining = nil
+        let point = GeoPoint(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude)
+        // Much farther than the visit's own error: you already left.
+        let distance = point.distance(to: GeoPoint(latitude: visit.latitude, longitude: visit.longitude))
+        guard visit.departure == nil, fix.speed < 2, fix.horizontalAccuracy < visit.accuracy, distance <= max(visit.accuracy, 100) * 1.5 else { return }
+        visit.latitude = point.latitude
+        visit.longitude = point.longitude
+        visit.accuracy = fix.horizontalAccuracy
+    }
+
     // MARK: Storage
 
     private func store(_ location: CLLocation) {
@@ -178,10 +210,13 @@ final class LocationTracker: NSObject {
         } else if arrival == nil, let departure, let open = all.first(where: { $0.departure == nil && GeoPoint(latitude: $0.latitude, longitude: $0.longitude).distance(to: here) < 300 }) {
             open.departure = departure
         } else {
-            context.insert(PersistedVisit(arrival: arrival ?? departure ?? Date(), departure: departure,
-                                          latitude: coord.latitude, longitude: coord.longitude, accuracy: visit.horizontalAccuracy))
+            let new = PersistedVisit(arrival: arrival ?? departure ?? Date(), departure: departure,
+                                     latitude: coord.latitude, longitude: coord.longitude, accuracy: visit.horizontalAccuracy)
+            context.insert(new)
+            if departure == nil { refine(new) }
         }
         try? context.save()
+        Task { await registerPlaces() }
         let payload = LocationPayload(latitude: coord.latitude, longitude: coord.longitude)
         var events: [Event] = []
         if let arrival { events.append(EventFactory.create(type: .arrivedAtPlace, source: .coreLocation, timestamp: arrival, sourceEventId: "visit-arrive-\(Int(arrival.timeIntervalSince1970))", payload: payload)) }
@@ -209,6 +244,7 @@ extension LocationTracker: CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         locations.forEach(store)
+        applyRefinement(locations)
         try? context?.save()
         if isRecordingDrive {
             if let last = locations.last, last.speed >= 3 { lastMovingAt = Date() }
@@ -217,6 +253,11 @@ extension LocationTracker: CLLocationManagerDelegate {
         } else {
             checkForDriving()
         }
+    }
+
+    /// Required by `requestLocation`: the visit keeps the position iOS gave it.
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        refining = nil
     }
 
     func locationManagerDidPauseLocationUpdates(_ manager: CLLocationManager) {

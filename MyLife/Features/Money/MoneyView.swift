@@ -7,7 +7,7 @@ import SwiftUI
 
 struct MoneyView: View {
     @Environment(AuthService.self) private var auth
-    @State private var store: MoneyStore
+    @Environment(MoneyStore.self) private var store
     @State private var tab: Tab = .plan
     @State private var addingCash = false
     @State private var movementsFilter = MoneyFilter()
@@ -17,10 +17,6 @@ struct MoneyView: View {
     @State private var periodReady = false
 
     enum Tab: Hashable { case plan, movements, byCategory }
-
-    init(eventRepository: EventRepository?) {
-        _store = State(initialValue: MoneyStore(eventRepository: eventRepository))
-    }
 
     var body: some View {
         NavigationStack {
@@ -100,7 +96,6 @@ struct MoneyView: View {
         .sheet(isPresented: $addingCash) {
             NavigationStack { ManualEntryView() }.environment(store)
         }
-        .environment(store)
         .task(id: auth.state) {
             if auth.state == .signedIn {
                 await store.load()

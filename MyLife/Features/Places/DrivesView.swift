@@ -31,7 +31,7 @@ struct LocationSetupCard: View {
         if !tracker.isEnabled || tracker.authorization == .notDetermined {
             AppCard {
                 Label("Drives & places", systemImage: "location.circle.fill").font(AppTypography.headline).foregroundStyle(.blue)
-                Text("Dawn can notice when you drive and the places where you spend time, and link your spending to them. It uses iOS visits and motion so GPS is only on while you drive. Everything stays on your iPhone.")
+                Text("Dawn can notice when you drive and the places where you spend time, and link your spending to them. GPS is only on while you drive and for a moment when you arrive. Your visits and routes stay on your iPhone; Apple Maps is only asked for the name of each place.")
                     .font(AppTypography.subheadline)
                     .foregroundStyle(AppColors.secondaryText)
                 Button("Turn On") { tracker.enable() }
@@ -264,6 +264,7 @@ struct DriveDetailView: View {
                 if let from = store.placeName(at: points.first) { LabeledContent("From", value: from) }
                 if let to = store.placeName(at: points.last) { LabeledContent("To", value: to) }
             }
+            AroundThenSection(from: drive.start, to: drive.end, margin: 1800)
         }
         .navigationTitle("Drive")
         .navigationBarTitleDisplayMode(.inline)

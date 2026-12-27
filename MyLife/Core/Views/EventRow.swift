@@ -48,7 +48,7 @@ struct EventRow: View {
         .padding(.vertical, AppSpacing.xs)
     }
 
-    private var title: String {
+    var title: String {
         switch event.type {
         case .arrivedAtPlace: placeName.map { "Arrived at \($0)" } ?? "Arrived"
         case .leftPlace: placeName.map { "Left \($0)" } ?? "Left a place"
