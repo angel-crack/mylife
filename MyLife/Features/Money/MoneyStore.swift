@@ -43,6 +43,10 @@ final class MoneyStore {
     private(set) var duplicateGroups: [DuplicateGroup] = []
     private(set) var settings = MoneySettings()
     private(set) var fixedExpenses: [FixedExpense] = []
+    /// nil until it has been read from the server (never save over a plan that wasn't).
+    private(set) var plan: MoneyPlan?
+    /// Older movements, only for the plan's estimates (not in any list).
+    private var planHistory: [RemoteTransaction]?
     private(set) var wallets: [Wallet] = []
     /// Balance updates of every wallet, newest first.
     private(set) var adjustments: [WalletAdjustment] = []
@@ -148,6 +152,7 @@ final class MoneyStore {
                 transactions = try await api.transactions(from: loadedFrom, limit: 5000)
             }
             await loadLedgerExtras()
+            await loadPlan()
             if let eventRepository {
                 _ = try? TransactionEventRecorder.record(transactions, in: eventRepository)
                 try? TransactionEventRecorder.prune(keeping: transactions, since: loadedFrom, in: eventRepository)
@@ -306,6 +311,54 @@ final class MoneyStore {
         let ok = await run { settings = try await api.saveMoneySettings(new) }
         if !ok { settings = previous }
         return ok
+    }
+
+    // MARK: Plan
+
+    /// Apart from the rest: Money still opens if the plan can't be read.
+    private func loadPlan() async {
+        if let saved = try? await api.moneyPlan() { plan = saved }
+        guard planHistory == nil else { return }
+        let from = budgetCalendar.period(after: currentPeriod, by: -7).start
+        guard let loadedFrom, from < loadedFrom else { return }
+        planHistory = try? await api.transactions(from: from, limit: 5000)
+    }
+
+    @discardableResult
+    func savePlan(_ new: MoneyPlan) async -> Bool {
+        await run { plan = try await api.saveMoneyPlan(new) }
+    }
+
+    /// Earnings: anything in an income category, or a bank pay notice not sorted yet.
+    func isPay(_ t: RemoteTransaction) -> Bool {
+        guard !t.isOutgoing, t.counts, t.transferWalletId == nil, Self.isPesos(t) else { return false }
+        if let category = category(id: t.categoryId) { return category.kind == "income" }
+        return t.kind == "income" || t.parser == "bancolombia.international_in"
+    }
+
+    /// Money received that nobody has said what it is: it could be pay, a refund or a friend.
+    func unsortedIncome(in period: BudgetPeriod) -> [RemoteTransaction] {
+        transactions.filter { !$0.isOutgoing && $0.counts && $0.categoryId == nil && $0.transferWalletId == nil && Self.isPesos($0) && !isPay($0)
+            && $0.date >= period.start && $0.date < period.end }
+    }
+
+    static func isPesos(_ t: RemoteTransaction) -> Bool { (t.currency ?? "COP") == "COP" }
+
+    /// Moves between your own wallets (like paying the card) are neither spending nor income.
+    var planMath: PlanMath {
+        let older = (planHistory ?? []).filter { t in loadedFrom.map { t.date < $0 } ?? false }
+        let movements = (older + transactions).compactMap { t -> PlanMovement? in
+            guard t.counts, t.transferWalletId == nil, Self.isPesos(t), let minor = t.amountMinor else { return nil }
+            return PlanMovement(date: t.date, minor: minor, isOut: t.isOutgoing, categoryId: t.categoryId, isPay: isPay(t), fixedId: t.fixedExpenseId)
+        }
+        return PlanMath(calendar: budgetCalendar, movements: movements, incomeMinor: plan?.incomeMinor, earlyDays: plan?.earlyDays ?? 4,
+                        budgets: Dictionary((plan?.budgets ?? []).map { ($0.categoryId, $0.amountMinor) }, uniquingKeysWith: { a, _ in a }),
+                        fixed: Dictionary(fixedExpenses.filter(\.active).map { ($0.id, $0.amountMinor) }, uniquingKeysWith: { a, _ in a }))
+    }
+
+    /// Movements of `period` the plan can't count: no amount yet, or in another currency.
+    func leftOut(of period: BudgetPeriod) -> Int {
+        transactions.filter { $0.date >= period.start && $0.date < period.end && !$0.excluded && ($0.isMissingAmount || !Self.isPesos($0)) }.count
     }
 
     // MARK: Wallets
@@ -662,6 +715,7 @@ final class MoneyStore {
             // The server also removed its rules and uncategorized its transactions.
             (transactions, categories, rules) = (try await api.transactions(from: loadedFrom, limit: 5000),
                                                  try await api.categories(), try await api.rules())
+            plan = try await api.moneyPlan()  // its budget went with it
         }
     }
 

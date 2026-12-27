@@ -17,9 +17,9 @@ struct RootTabView: View {
         @Bindable var tabSelection = tabSelection
 
         TabView(selection: $tabSelection.selection) {
-            DashboardView(repository: eventRepository, habitRepository: habitRepository)
-                .tabItem { Label("Dashboard", systemImage: "square.grid.2x2.fill") }
-                .tag(AppTab.dashboard)
+            TodayView(repository: eventRepository, habitRepository: habitRepository)
+                .tabItem { Label("Today", systemImage: "sun.horizon.fill") }
+                .tag(AppTab.today)
 
             TimelineView(repository: eventRepository)
                 .tabItem { Label("Timeline", systemImage: "clock.fill") }

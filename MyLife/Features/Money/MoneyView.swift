@@ -8,15 +8,15 @@ import SwiftUI
 struct MoneyView: View {
     @Environment(AuthService.self) private var auth
     @State private var store: MoneyStore
-    @State private var tab: Tab = .movements
+    @State private var tab: Tab = .plan
     @State private var addingCash = false
     @State private var movementsFilter = MoneyFilter()
     @State private var categoryFilter = MoneyFilter(newestFirst: false)  // chronological inside each category
-    /// The master period, shared by both tabs (budget period by default).
+    /// The master period, shared by all tabs (budget period by default).
     @State private var period: MoneyPeriod = .thisMonth
     @State private var periodReady = false
 
-    enum Tab: Hashable { case movements, byCategory }
+    enum Tab: Hashable { case plan, movements, byCategory }
 
     init(eventRepository: EventRepository?) {
         _store = State(initialValue: MoneyStore(eventRepository: eventRepository))
@@ -29,18 +29,23 @@ struct MoneyView: View {
                     VStack(spacing: 0) {
                         MoneyPeriodBar(period: $period)
                         Picker("View", selection: $tab) {
+                            Text("Plan").tag(Tab.plan)
                             Text("Movements").tag(Tab.movements)
-                            Text("By Category").tag(Tab.byCategory)
+                            Text("Categories").tag(Tab.byCategory)
                         }
                         .pickerStyle(.segmented)
                         .padding(.horizontal, AppSpacing.lg)
                         .padding(.top, AppSpacing.xs)
                         switch tab {
-                        case .movements: MovementsView(filter: $movementsFilter)
-                        case .byCategory: ByCategoryView(filter: $categoryFilter)
+                        case .plan: PlanView(period: period.budgetPeriod ?? store.currentPeriod)
+                        case .movements:
+                            MovementsView(filter: $movementsFilter)
+                                .searchable(text: $movementsFilter.text, prompt: "Search merchant, message, note")
+                        case .byCategory:
+                            ByCategoryView(filter: $categoryFilter)
+                                .searchable(text: $categoryFilter.text, prompt: "Search merchant, message, note")
                         }
                     }
-                    .searchable(text: tab == .movements ? $movementsFilter.text : $categoryFilter.text, prompt: "Search merchant, message, note")
                 } else {
                     EmptyStateView(
                         symbolName: "person.crop.circle.badge.checkmark",

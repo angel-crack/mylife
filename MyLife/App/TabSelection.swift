@@ -2,14 +2,14 @@
 //  TabSelection.swift
 //  MyLife
 //
-//  Shared tab selection so other screens (e.g. Dashboard widgets) can
+//  Shared tab selection so other screens (e.g. Today) can
 //  programmatically switch the active tab.
 //
 
 import Foundation
 
 enum AppTab: Hashable {
-    case dashboard
+    case today
     case timeline
     case money
     case health
@@ -18,5 +18,18 @@ enum AppTab: Hashable {
 
 @Observable
 final class TabSelectionStore {
-    var selection: AppTab = .dashboard
+    var selection: AppTab = .today
+
+    #if DEBUG
+    /// To open a screen directly when checking it on a device: `-tab money`.
+    init() {
+        switch UserDefaults.standard.string(forKey: "tab") {
+        case "timeline": selection = .timeline
+        case "money": selection = .money
+        case "health": selection = .health
+        case "habits": selection = .habits
+        default: break
+        }
+    }
+    #endif
 }

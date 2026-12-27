@@ -180,6 +180,30 @@ struct MoneySettings: Codable, Equatable {
     var overrides: [String: String] = [:]
 }
 
+/// What you intend to spend each period: expected income and a budget per category.
+struct MoneyPlan: Codable, Equatable {
+    struct Budget: Codable, Equatable {
+        var categoryId: String
+        var amountMinor: Int
+    }
+
+    /// nil = estimated from past periods.
+    var incomeMinor: Int?
+    /// Pay arriving this many days before a period starts belongs to it.
+    var earlyDays: Int = 4
+    var budgets: [Budget] = []
+
+    enum CodingKeys: String, CodingKey { case incomeMinor, earlyDays, budgets }
+
+    /// Always sends incomeMinor (null goes back to the estimate).
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(incomeMinor, forKey: .incomeMinor)
+        try c.encode(earlyDays, forKey: .earlyDays)
+        try c.encode(budgets, forKey: .budgets)
+    }
+}
+
 /// Where money lives: a debit account, a credit card (both matched by their
 /// sources) or cash.
 struct Wallet: Codable, Identifiable, Hashable {
@@ -715,6 +739,14 @@ final class MyLifeAPI {
 
     func saveMoneySettings(_ settings: MoneySettings) async throws -> MoneySettings {
         try await send("PUT", "v1/money/settings", body: try Self.encoder.encode(settings))
+    }
+
+    func moneyPlan() async throws -> MoneyPlan {
+        try await send("GET", "v1/money/plan")
+    }
+
+    func saveMoneyPlan(_ plan: MoneyPlan) async throws -> MoneyPlan {
+        try await send("PUT", "v1/money/plan", body: try Self.encoder.encode(plan))
     }
 
     func fixedExpenses() async throws -> [FixedExpense] {
