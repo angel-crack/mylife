@@ -1,4 +1,4 @@
-"""Money settings (budget periods) and fixed expenses.
+"""Money settings (budget periods), the plan (income and budgets) and fixed expenses.
 
 Periods: by default each runs from `startDay` of a month to the day before
 `startDay` of the next. Any single cut can be moved: `overrides["2026-12"]`
@@ -53,6 +53,47 @@ async def put_settings(data: MoneySettings, principal: CurrentPrincipal, request
         {"$set": {"startDay": data.startDay, "overrides": {k: v.isoformat() for k, v in data.overrides.items()}, "updatedAt": datetime.now(UTC)}},
         upsert=True,
     )
+    return data
+
+
+# MARK: Plan
+
+
+class Budget(BaseModel):
+    categoryId: str
+    amountMinor: int = Field(gt=0)
+
+
+class MoneyPlan(BaseModel):
+    """What you intend to spend each period. The app works out what's left from it and the transactions."""
+
+    # What you count on earning per period; null = the app estimates it from past periods.
+    incomeMinor: int | None = Field(default=None, gt=0)
+    # Pay that arrives this many days before a period starts belongs to that period (paid early before a holiday).
+    earlyDays: int = Field(default=4, ge=0, le=10)
+    budgets: list[Budget] = Field(default_factory=list, max_length=100)
+
+    @field_validator("budgets")
+    @classmethod
+    def _once(cls, v: list[Budget]) -> list[Budget]:
+        if len({b.categoryId for b in v}) != len(v):
+            raise ValueError("A category can only have one budget")
+        return v
+
+
+@router.get("/plan", response_model=MoneyPlan)
+async def get_plan(principal: CurrentPrincipal, request: Request) -> MoneyPlan:
+    doc = await request.app.state.db.moneyPlans.find_one({"_id": principal.sub})
+    return MoneyPlan(**{k: doc[k] for k in MoneyPlan.model_fields if k in doc}) if doc else MoneyPlan()
+
+
+@router.put("/plan", response_model=MoneyPlan)
+async def put_plan(data: MoneyPlan, principal: CurrentPrincipal, request: Request) -> MoneyPlan:
+    db = request.app.state.db
+    ids = [b.categoryId for b in data.budgets]
+    if await db.categories.count_documents({"_id": {"$in": ids}, "ownerSub": principal.sub}) != len(ids):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unknown category")
+    await db.moneyPlans.update_one({"_id": principal.sub}, {"$set": {**data.model_dump(), "updatedAt": datetime.now(UTC)}}, upsert=True)
     return data
 
 

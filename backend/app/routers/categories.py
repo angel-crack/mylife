@@ -125,12 +125,13 @@ async def update_category(category_id: str, patch: CategoryPatch, principal: Cur
 
 @router.delete("/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_category(category_id: str, principal: CurrentPrincipal, request: Request) -> Response:
-    """Deletes the category and its rules; its transactions become uncategorized."""
+    """Deletes the category, its rules and its budget; its transactions become uncategorized."""
     db = request.app.state.db
     result = await db.categories.delete_one({"_id": category_id, "ownerSub": principal.sub})
     if result.deleted_count == 0:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Category not found")
     await db.rules.delete_many({"ownerSub": principal.sub, "categoryId": category_id})
+    await db.moneyPlans.update_one({"_id": principal.sub}, {"$pull": {"budgets": {"categoryId": category_id}}})
     await db.transactions.update_many(
         {"ownerSub": principal.sub, "categoryId": category_id},
         {"$unset": {"categoryId": "", "ruleId": "", "categorySource": ""}},
