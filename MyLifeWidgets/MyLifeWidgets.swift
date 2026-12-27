@@ -25,7 +25,7 @@ struct HabitsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WidgetKinds.habits, provider: SnapshotProvider()) { entry in
             HabitsWidgetView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(DawnColors.sky(entry.date), for: .widget)
         }
         .configurationDisplayName("Habits")
         .description("Today's habits. Tap one to log it.")
@@ -37,131 +37,7 @@ struct HabitsWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: SnapshotEntry
 
-    private var snapshot: WidgetSnapshot { entry.snapshot }
-
-    /// Not done first (in their order), then done, so a tap can also undo.
-    private var habits: [WidgetSnapshot.HabitItem] {
-        let all = Calendar.current.isDate(entry.date, inSameDayAs: snapshot.day) ? snapshot.habits : snapshot.todaysHabits
-        return all.filter { !$0.isDone } + all.filter(\.isDone)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            header
-            if snapshot.habits.isEmpty {
-                Spacer()
-                Text(snapshot.updatedAt == .distantPast ? "Open Dawn to load your habits." : "No habits yet.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-            } else {
-                switch family {
-                case .systemLarge: list(Array(habits.prefix(7)))
-                case .systemMedium: grid(Array(habits.prefix(8)), columns: 4)
-                default: grid(Array(habits.prefix(4)), columns: 2)
-                }
-            }
-        }
-    }
-
-    private var header: some View {
-        let items = Calendar.current.isDate(entry.date, inSameDayAs: snapshot.day) ? snapshot.habits : snapshot.todaysHabits
-        let done = items.filter(\.isDone).count
-        return HStack(spacing: 6) {
-            Ring(progress: items.isEmpty ? 0 : Double(done) / Double(items.count), tint: .teal, lineWidth: 3)
-                .frame(width: 16, height: 16)
-            Text("Habits").font(.subheadline.weight(.semibold))
-            Spacer(minLength: 0)
-            Text("\(done)/\(items.count)").font(.subheadline.weight(.semibold).monospacedDigit())
-        }
-    }
-
-    private func grid(_ items: [WidgetSnapshot.HabitItem], columns: Int) -> some View {
-        let rows = stride(from: 0, to: items.count, by: columns).map { Array(items[$0..<min($0 + columns, items.count)]) }
-        return VStack(spacing: 6) {
-            ForEach(rows.indices, id: \.self) { r in
-                HStack(spacing: 6) {
-                    ForEach(rows[r]) { HabitTile(habit: $0) }
-                    ForEach(0..<(columns - rows[r].count), id: \.self) { _ in Color.clear }
-                }
-            }
-            if rows.count < 2 { Color.clear }
-        }
-    }
-
-    private func list(_ items: [WidgetSnapshot.HabitItem]) -> some View {
-        VStack(spacing: 6) {
-            ForEach(items) { habit in
-                HabitButton(habit: habit) {
-                    HStack(spacing: 10) {
-                        FillIcon(habit: habit).font(.system(size: 18, weight: .semibold)).frame(width: 28)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(habit.name).font(.subheadline.weight(.medium)).lineLimit(1)
-                            ProgressView(value: habit.progress).tint(habit.tint)
-                        }
-                        if habit.syncing == true {
-                            Image(systemName: "arrow.up.circle").font(.caption2).foregroundStyle(.secondary)
-                        }
-                        Text(habit.caption)
-                            .font(.caption.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(habit.isDone ? habit.tint : .secondary)
-                            .frame(minWidth: 44, alignment: .trailing)
-                    }
-                    .padding(.horizontal, 8)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(habit.tint.opacity(habit.isDone ? 0.22 : 0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-            }
-            ForEach(0..<max(0, 7 - items.count), id: \.self) { _ in Color.clear }
-        }
-    }
-}
-
-/// A habit as a square: its icon fills with today's progress; a tap logs it.
-struct HabitTile: View {
-    let habit: WidgetSnapshot.HabitItem
-
-    var body: some View {
-        HabitButton(habit: habit) {
-            VStack(spacing: 2) {
-                FillIcon(habit: habit)
-                    .font(.system(size: 20, weight: .semibold))
-                    .frame(maxHeight: .infinity)
-                Text(habit.caption)
-                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(habit.isDone ? habit.tint : .secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(habit.tint.opacity(habit.isDone ? 0.24 : 0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(alignment: .topTrailing) {
-                if habit.syncing == true {
-                    Image(systemName: "arrow.up.circle").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary).padding(3)
-                } else if habit.isDone {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 9)).foregroundStyle(habit.tint).padding(3)
-                } else if habit.isAutomatic {
-                    Image(systemName: "sparkles").font(.system(size: 8, weight: .bold)).foregroundStyle(habit.tint).padding(4)
-                }
-            }
-        }
-    }
-}
-
-/// Logs the habit on tap; automatic habits (filled from data) just open the app.
-struct HabitButton<Label: View>: View {
-    let habit: WidgetSnapshot.HabitItem
-    @ViewBuilder let label: () -> Label
-
-    var body: some View {
-        if habit.isAutomatic {
-            label()
-        } else {
-            Button(intent: ToggleHabitIntent(habitId: habit.id)) { label() }
-                .buttonStyle(.plain)
-        }
-    }
+    var body: some View { HabitsWidgetContent(family: family, date: entry.date, snapshot: entry.snapshot) }
 }
 
 // MARK: Today
@@ -170,7 +46,7 @@ struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WidgetKinds.today, provider: SnapshotProvider()) { entry in
             TodayWidgetView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(DawnColors.sky(entry.date), for: .widget)
         }
         .configurationDisplayName("Today")
         .description("Sleep, activity, spending and habits at a glance.")
@@ -182,81 +58,7 @@ struct TodayWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: SnapshotEntry
 
-    private var s: WidgetSnapshot { entry.snapshot }
-    private var fresh: Bool { Calendar.current.isDate(entry.date, inSameDayAs: s.day) }
-
-    var body: some View {
-        let tiles = [sleep, activity, spending, habits]
-        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-            GridRow { tiles[0]; tiles[1] }
-            GridRow { tiles[2]; tiles[3] }
-        }
-    }
-
-    private var sleep: Stat {
-        Stat(symbol: "moon.zzz.fill", tint: .indigo, title: "Sleep",
-             value: s.sleep.map { "\($0.asleepMinutes / 60)h \($0.asleepMinutes % 60)m" } ?? "—",
-             detail: s.sleep.map { "Score \($0.score)" }, compact: family == .systemSmall)
-    }
-
-    private var activity: Stat {
-        let a = fresh ? s.activity : nil
-        return Stat(symbol: "figure.walk", tint: .green, title: "Steps",
-                    value: a.map { $0.steps.formatted() } ?? "—",
-                    detail: a.map { "\($0.activeKcal) kcal" }, compact: family == .systemSmall)
-    }
-
-    private var spending: Stat {
-        let sp = s.spending
-        return Stat(symbol: "dollarsign.circle.fill", tint: .orange, title: "Spent today",
-                    value: sp.map { money(fresh ? $0.todayMinor : 0, $0.currency) } ?? "—",
-                    detail: sp.map { "Month \(money($0.monthMinor, $0.currency))" }, compact: family == .systemSmall)
-    }
-
-    private var habits: Stat {
-        let items = fresh ? s.habits : s.todaysHabits
-        let done = items.filter(\.isDone).count
-        return Stat(symbol: "checkmark.circle.fill", tint: .teal, title: "Habits",
-                    value: "\(done)/\(items.count)", detail: items.isEmpty ? nil : "\(items.count - done) to go", compact: family == .systemSmall)
-    }
-
-    private func money(_ minor: Int, _ currency: String) -> String {
-        let amount = Double(minor) / 100
-        if family == .systemSmall && amount >= 1_000_000 {
-            return "$\((amount / 1_000_000).formatted(.number.precision(.fractionLength(0...1))))M"
-        }
-        if family == .systemSmall && amount >= 10_000 {
-            return "$\(Int(amount / 1000))k"
-        }
-        return amount.formatted(.currency(code: currency).precision(.fractionLength(0)))
-    }
-}
-
-struct Stat: View {
-    let symbol: String
-    let tint: Color
-    let title: String
-    let value: String
-    let detail: String?
-    let compact: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
-                Image(systemName: symbol).foregroundStyle(tint)
-                if !compact { Text(title).foregroundStyle(.secondary) }
-            }
-            .font(.caption2.weight(.semibold))
-            Text(value)
-                .font((compact ? Font.subheadline : .headline).weight(.semibold).monospacedDigit())
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            if !compact, let detail {
-                Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    }
+    var body: some View { TodayWidgetContent(family: family, date: entry.date, snapshot: entry.snapshot) }
 }
 
 // MARK: Lock Screen

@@ -57,6 +57,7 @@ final class MobilityStore {
     private var ongoingVisit: UUID?
     private var allPlaces: [PersistedPlace] = []
     private(set) var visits: [VisitRecord] = []
+    private var driveEnds: [UUID: MobilityAnalysis.TripEnds] = [:]
     private(set) var suggestions: [PlaceSuggestion] = []
     private(set) var addresses: [String: String] = [:]
     /// Outgoing transactions in the period, from the MyLife API (when signed in).
@@ -92,8 +93,9 @@ final class MobilityStore {
             if let area = MobilityAnalysis.place(for: v, in: areas) { placeByVisit[v.id] = resolved(area.id) }
         }
         visits = allVisits.filter { $0.departure >= from }
+        driveEnds = ends(from: from, to: .distantFuture)
         // What the app couldn't place by itself: too close to a place you have to be sure.
-        suggestions = Array(MobilityAnalysis.suggestions(visits, excluding: allPlaces.map(\.area)).prefix(8))
+        suggestions = Array(MobilityAnalysis.suggestions(visits, excluding: allPlaces.map(\.area), minDuration: AppSettings.minimumStay).prefix(8))
         Task { await geocodeSuggestions() }
     }
 
@@ -136,9 +138,26 @@ final class MobilityStore {
         }
     }
 
-    func placeName(at point: TrackPoint?) -> String? {
-        guard let point else { return nil }
-        return place(at: point.point)?.name
+    /// Names of the places a drive joins, when they're known.
+    func placeNames(of drive: PersistedDrive) -> (from: String?, to: String?) {
+        // One from the Timeline may be older than what this screen loaded.
+        let found = driveEnds[drive.id] ?? ends(from: drive.start, to: drive.end)[drive.id]
+        let name = { (id: UUID?) in id.flatMap { id in self.places.first { $0.id == id }?.name } }
+        return (name(found?.from), name(found?.to))
+    }
+
+    /// Two days earlier too: the first drive needs to know where the one before it ended.
+    private func ends(from: Date, to: Date) -> [UUID: MobilityAnalysis.TripEnds] {
+        let earlier = from.addingTimeInterval(-2 * 86_400), later = to == .distantFuture ? to : to.addingTimeInterval(86_400)
+        let near = (try? context.fetch(FetchDescriptor<PersistedDrive>(predicate: #Predicate { $0.start >= earlier && $0.start <= later }))) ?? []
+        let trips = near.map { d in
+            let points = d.points
+            return MobilityAnalysis.Trip(id: d.id, start: d.start, end: d.end, first: points.first, last: points.last)
+        }
+        return MobilityAnalysis.tripEnds(trips, visits: allVisits.filter { $0.departure >= earlier.addingTimeInterval(-86_400) && $0.arrival <= later },
+                                         placeByVisit: placeByVisit.mapValues(\.id),
+                                         centers: Dictionary(places.map { ($0.id, $0.area.center) }, uniquingKeysWith: { a, _ in a }),
+                                         placeAt: { self.place(at: $0)?.id })
     }
 
     // MARK: Places
@@ -206,6 +225,14 @@ final class MobilityStore {
     /// Kept as removed, so the same spot isn't registered again by itself.
     func deletePlace(_ place: PersistedPlace) {
         place.isRemoved = true
+        save()
+    }
+
+    /// Removed or merged: they can come back.
+    var hiddenPlaces: [PersistedPlace] { allPlaces.filter { !$0.isVisible } }
+
+    func restore(_ place: PersistedPlace) {
+        if place.isRemoved == true { place.isRemoved = false } else { place.mergedInto = nil }
         save()
     }
 

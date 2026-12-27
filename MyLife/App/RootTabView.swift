@@ -47,6 +47,8 @@ struct RootTabView: View {
         }
         // Visits, drives or places changed.
         .onChange(of: tracker.revision, initial: true) { _, _ in mobility.reload() }
+        .overlay { if AppLock.shared.isLocked { LockedView() } }
+        .onChange(of: scenePhase, initial: true) { _, phase in AppLock.shared.sceneChanged(phase) }
         // Automatic habits catch up whenever the app comes to the foreground.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {

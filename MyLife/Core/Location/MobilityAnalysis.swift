@@ -133,8 +133,8 @@ enum MobilityAnalysis {
     }
 
     /// Suggestions after removing visits that already belong to a named place.
-    static func suggestions(_ visits: [VisitRecord], excluding places: [PlaceArea], radius: Double = 150) -> [PlaceSuggestion] {
-        cluster(visits.filter { place(for: $0, in: places) == nil }, radius: radius)
+    static func suggestions(_ visits: [VisitRecord], excluding places: [PlaceArea], radius: Double = 150, minDuration: TimeInterval = 600) -> [PlaceSuggestion] {
+        cluster(visits.filter { place(for: $0, in: places) == nil }, radius: radius, minDuration: minDuration)
     }
 
     /// Average of several readings of the same spot, trusting the precise ones more.
@@ -192,6 +192,64 @@ enum MobilityAnalysis {
         let before = visits.filter { $0.departure < date && gap($0) <= reach }.max { $0.departure < $1.departure }
         let after = visits.filter { $0.arrival > date && gap($0) <= reach }.min { $0.arrival < $1.arrival }
         return .between(before?.id, after?.id)
+    }
+
+    // MARK: Where a drive went
+
+    struct Trip {
+        let id: UUID
+        let start: Date
+        let end: Date
+        let first: TrackPoint?
+        let last: TrackPoint?
+    }
+
+    struct TripEnds: Equatable {
+        var from: UUID?
+        var to: UUID?
+    }
+
+    /// The places each drive joins. iOS often wakes the app when you're already on the
+    /// way, so the first point is on some street: where you left from comes from the visit
+    /// that had just ended, or from where the drive before left you.
+    static func tripEnds(_ trips: [Trip], visits: [VisitRecord], placeByVisit: [UUID: UUID], centers: [UUID: GeoPoint],
+                         placeAt: (GeoPoint) -> UUID?, slack: TimeInterval = 45 * 60) -> [UUID: TripEnds] {
+        let trips = trips.sorted { $0.start < $1.start }, visits = visits.sorted { $0.arrival < $1.arrival }
+        // Not farther than the car can have gone before the first point (or after the last one).
+        func reachable(_ place: UUID, _ point: TrackPoint?, _ date: Date) -> Bool {
+            guard let point, let center = centers[place] else { return true }
+            return center.distance(to: point.point) <= 2000 + abs(point.time.timeIntervalSince(date)) * 35
+        }
+        func isPrompt(_ point: TrackPoint, _ date: Date) -> Bool { abs(point.time.timeIntervalSince(date)) <= 180 }
+
+        var out: [UUID: TripEnds] = [:]
+        for (i, trip) in trips.enumerated() {
+            let before = i > 0 ? trips[i - 1] : nil, after = i + 1 < trips.count ? trips[i + 1] : nil
+            var ends = TripEnds()
+
+            // From: stops made since the drive before.
+            let since = visits.filter { v in v.arrival < trip.start && before.map { v.departure > $0.end.addingTimeInterval(300) } ?? true }
+            let left = since.last.flatMap { $0.departure >= trip.start.addingTimeInterval(-slack) ? placeByVisit[$0.id] : nil }
+            let first = trip.first.flatMap { placeAt($0.point) }
+            if let left, reachable(left, trip.first, trip.start) {
+                ends.from = left
+            } else if let first, let point = trip.first, isPrompt(point, trip.start) {
+                ends.from = first
+            } else if let before, let parked = out[before.id]?.to, since.allSatisfy({ placeByVisit[$0.id] == parked }), reachable(parked, trip.first, trip.start) {
+                ends.from = parked
+            } else {
+                ends.from = first
+            }
+
+            // To: the stop that begins as it ends.
+            let arrived = visits.first { v in
+                v.arrival > trip.start && v.arrival >= trip.end.addingTimeInterval(-600) && v.arrival <= trip.end.addingTimeInterval(slack)
+                    && after.map { v.arrival < $0.start } ?? true
+            }.flatMap { placeByVisit[$0.id] }
+            if let arrived, reachable(arrived, trip.last, trip.end) { ends.to = arrived } else { ends.to = trip.last.flatMap { placeAt($0.point) } }
+            out[trip.id] = ends
+        }
+        return out
     }
 
     // MARK: Spending

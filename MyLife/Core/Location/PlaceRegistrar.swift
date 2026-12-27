@@ -75,7 +75,7 @@ final class PlaceRegistrar {
 
     /// Creates the missing places and names them. Returns whether anything changed.
     func run(_ context: ModelContext) async -> Bool {
-        guard !isRunning else { return false }
+        guard !isRunning, AppSettings.isOn(AppSettings.Key.autoPlaces) else { return false }
         isRunning = true
         defer { isRunning = false }
 
@@ -86,7 +86,7 @@ final class PlaceRegistrar {
         var changed = false
 
         // Removed and merged places count too: they must not come back.
-        for group in MobilityAnalysis.suggestions(records, excluding: places.map(\.area)) {
+        for group in MobilityAnalysis.suggestions(records, excluding: places.map(\.area), minDuration: AppSettings.minimumStay) {
             let samples = group.visits.map { ($0.point, accuracy[$0.id] ?? 100) }
             guard let center = MobilityAnalysis.refinedCenter(samples) else { continue }
             let error = samples.map(\.1).min() ?? 100

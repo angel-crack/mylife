@@ -353,7 +353,7 @@ final class MoneyStore {
         guard plan != nil else { return nil }
         let period = currentPeriod
         return PlanAlertCheck(summary: planMath.summary(period, now: Date()), period: period.key,
-                              categoryName: { self.category(id: $0)?.name ?? "a category" }, money: PlanText.money)
+                              categoryName: { self.category(id: $0)?.name ?? "a category" }, money: PlanText.money, muted: AppSettings.mutedAlerts)
     }
 
     /// Earnings: anything in an income category, or a bank pay notice not sorted yet.

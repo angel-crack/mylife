@@ -8,17 +8,19 @@
 
 import Foundation
 
-enum AppTab: Hashable {
+enum AppTab: String, Hashable, CaseIterable {
     case today
     case timeline
     case money
     case health
     case habits
+
+    var label: String { rawValue.capitalized }
 }
 
 @Observable
 final class TabSelectionStore {
-    var selection: AppTab = .today
+    var selection: AppTab = AppSettings.opensOn
 
     #if DEBUG
     /// To open a screen directly when checking it on a device: `-tab money`.

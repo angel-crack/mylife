@@ -45,14 +45,14 @@ final class WidgetSync {
         }
     }
 
-    func refresh() {
+    func refresh(force: Bool = false) {
         // Taps from a widget first, so the snapshot never goes back to an older value.
         applyPendingTaps()
         var snapshot = makeSnapshot()
         var stored = WidgetSnapshotStore.load()
         stored.updatedAt = snapshot.updatedAt
         // Unchanged: don't spend WidgetKit's reload budget.
-        guard snapshot != stored else { return }
+        guard force || snapshot != stored else { return }
         let habitsChanged = snapshot.habits.map(\.value) != stored.habits.map(\.value)
         snapshot.updatedAt = Date()
         WidgetSnapshotStore.save(snapshot)
@@ -92,7 +92,7 @@ final class WidgetSync {
 
     /// Spending recorded from bank messages and cash entries (as on the Dashboard).
     private func spending(now: Date, calendar: Calendar) -> WidgetSnapshot.Spending? {
-        guard AuthService.shared.state == .signedIn, let events = try? eventRepository?.fetchEvents() else { return nil }
+        guard AppSettings.isOn(AppSettings.Key.widgetSpending), AuthService.shared.state == .signedIn, let events = try? eventRepository?.fetchEvents() else { return nil }
         let monthStart = calendar.dateInterval(of: .month, for: now)?.start ?? now
         let dayStart = calendar.startOfDay(for: now)
         let expenses = events

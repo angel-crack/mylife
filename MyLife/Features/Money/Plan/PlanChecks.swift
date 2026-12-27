@@ -27,6 +27,34 @@ struct PlanAlertCheck {
     let period: String
     let categoryName: (String) -> String
     let money: (Int) -> String
+    /// Kinds you turned off.
+    var muted: Set<String> = []
+
+    enum Kind: String, CaseIterable, Identifiable {
+        case over, near = "80", total, pace
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .over: "I go over a budget"
+            case .near: "A budget reaches 80%"
+            case .total: "I spend all my money"
+            case .pace: "The money won't last"
+            }
+        }
+
+        var detail: String {
+            switch self {
+            case .over: "With the budget that still has room"
+            case .near: "And how much is left in it"
+            case .total: "Nothing left for this period"
+            case .pace: "At your pace, before the period ends"
+            }
+        }
+    }
+
+    private func isMuted(_ key: String) -> Bool { muted.contains { key.hasSuffix("/\($0)") } }
 
     private struct Candidate {
         let alert: PlanAlert
@@ -40,7 +68,7 @@ struct PlanAlertCheck {
     func next(after purchase: Purchase?, seen: Set<String>) -> (alert: PlanAlert?, seen: Set<String>) {
         let all = candidates(purchase)
         var seen = seen.intersection(all.filter(\.holds).map(\.alert.key))
-        guard let first = all.first(where: { $0.fires && !seen.contains($0.alert.key) }) else { return (nil, seen) }
+        guard let first = all.first(where: { $0.fires && !isMuted($0.alert.key) && !seen.contains($0.alert.key) }) else { return (nil, seen) }
         seen.insert(first.alert.key)
         seen.formUnion(first.covers)
         return (first.alert, seen)

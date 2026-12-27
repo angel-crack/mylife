@@ -207,9 +207,8 @@ private struct DriveRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(drive.start.formatted(date: .omitted, time: .shortened)) – \(drive.end.formatted(date: .omitted, time: .shortened))")
                     .font(AppTypography.headline)
-                let from = store.placeName(at: points.first), to = store.placeName(at: points.last)
-                if from != nil || to != nil {
-                    Text("\(from ?? "?") → \(to ?? "?")")
+                if let route {
+                    Text(route)
                         .font(AppTypography.caption)
                         .foregroundStyle(AppColors.secondaryText)
                 }
@@ -226,6 +225,16 @@ private struct DriveRow: View {
         .padding(.vertical, AppSpacing.sm)
         .contentShape(Rectangle())
     }
+
+    /// Only what's known.
+    private var route: String? {
+        switch store.placeNames(of: drive) {
+        case (let from?, let to?): "\(from) → \(to)"
+        case (nil, let to?): "To \(to)"
+        case (let from?, nil): "From \(from)"
+        case (nil, nil): nil
+        }
+    }
 }
 
 struct DriveDetailView: View {
@@ -233,15 +242,15 @@ struct DriveDetailView: View {
     let drive: PersistedDrive
 
     var body: some View {
-        let points = drive.points
+        let points = drive.points, ends = store.placeNames(of: drive)
         let coords = points.map { CLLocationCoordinate2D(latitude: $0.point.latitude, longitude: $0.point.longitude) }
         List {
             Section {
                 if coords.count > 1 {
                     Map(initialPosition: .automatic) {
                         MapPolyline(coordinates: coords).stroke(.blue, lineWidth: 5)
-                        if let first = coords.first { Marker(store.placeName(at: points.first) ?? "Start", systemImage: "flag", coordinate: first).tint(.green) }
-                        if let last = coords.last { Marker(store.placeName(at: points.last) ?? "End", systemImage: "flag.checkered", coordinate: last).tint(.red) }
+                        if let first = coords.first { Marker(startLabel(ends.from, points.first), systemImage: "flag", coordinate: first).tint(.green) }
+                        if let last = coords.last { Marker(ends.to ?? "End", systemImage: "flag.checkered", coordinate: last).tint(.red) }
                     }
                     .frame(height: 300)
                     .listRowInsets(EdgeInsets())
@@ -261,12 +270,19 @@ struct DriveDetailView: View {
                         LabeledContent("Average speed", value: "\(Int(drive.distance / drive.duration * 3.6)) km/h")
                     }
                 }
-                if let from = store.placeName(at: points.first) { LabeledContent("From", value: from) }
-                if let to = store.placeName(at: points.last) { LabeledContent("To", value: to) }
+                if let from = ends.from { LabeledContent("From", value: from) }
+                if let to = ends.to { LabeledContent("To", value: to) }
             }
             AroundThenSection(from: drive.start, to: drive.end, margin: 1800)
         }
         .navigationTitle("Drive")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The route may begin a few streets after the place you left: don't put its name there.
+    private func startLabel(_ name: String?, _ point: TrackPoint?) -> String {
+        guard let name else { return "Start" }
+        guard let point, abs(point.time.timeIntervalSince(drive.start)) > 180 else { return name }
+        return "Route starts here"
     }
 }

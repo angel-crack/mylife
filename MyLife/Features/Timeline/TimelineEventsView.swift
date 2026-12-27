@@ -178,7 +178,7 @@ private struct TimelineFilterSheet: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Reset") {
                     let period = filter.period
-                    filter = TimelineFilter()
+                    filter = .saved
                     filter.period = period
                 }
             }

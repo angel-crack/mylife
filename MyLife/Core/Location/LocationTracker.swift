@@ -35,7 +35,7 @@ final class LocationTracker: NSObject {
     /// The visit waiting for a more precise position.
     @ObservationIgnored private var refining: PersistedVisit?
 
-    private static let enabledKey = "locationTrackingEnabled"
+    static let enabledKey = "locationTrackingEnabled"
     var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
     /// Last location iOS knows (no new GPS fix is requested).
     var lastKnownLocation: CLLocation? { manager.location }
@@ -123,7 +123,7 @@ final class LocationTracker: NSObject {
     func refreshDrives() async {
         guard let context, motionAvailable, CMMotionActivityManager.authorizationStatus() == .authorized else { return }
         motionAuthorized = true
-        let from = Date().addingTimeInterval(-7 * 86_400)
+        let from = max(Date().addingTimeInterval(-7 * 86_400), AppSettings.locationClearedAt ?? .distantPast)
         let activities: [CMMotionActivity] = await withCheckedContinuation { cont in
             motion.queryActivityStarting(from: from, to: Date(), to: .main) { result, _ in cont.resume(returning: result ?? []) }
         }
@@ -169,7 +169,7 @@ final class LocationTracker: NSObject {
     /// iOS places a visit within a hundred meters or so. While you're still there,
     /// one GPS reading puts it on the right building.
     private func refine(_ visit: PersistedVisit) {
-        guard !isRecordingDrive else { return }
+        guard !isRecordingDrive, AppSettings.isOn(AppSettings.Key.preciseArrival) else { return }
         refining = visit
         manager.desiredAccuracy = kCLLocationAccuracyBest
         manager.requestLocation()
@@ -188,6 +188,27 @@ final class LocationTracker: NSObject {
         visit.accuracy = fix.horizontalAccuracy
     }
 
+    // MARK: Your data
+
+    /// Visits, drives, routes and their events. Places stay.
+    func deleteHistory() throws {
+        guard let context else { return }
+        try context.delete(model: PersistedVisit.self)
+        try context.delete(model: PersistedDrive.self)
+        try context.delete(model: PersistedLocationPoint.self)
+        refining = nil
+        // iOS remembers 7 days of movement: without this the drives would come back.
+        UserDefaults.standard.set(Date(), forKey: AppSettings.Key.locationClearedAt)
+        try context.save()
+        if let eventRepository {
+            try eventRepository.delete(try eventRepository.fetchEvents().filter { $0.source == .coreLocation && !$0.isSample })
+        }
+        revision += 1
+    }
+
+    /// Something was deleted elsewhere: screens reload.
+    func dataChanged() { revision += 1 }
+
     // MARK: Storage
 
     private func store(_ location: CLLocation) {
@@ -201,6 +222,8 @@ final class LocationTracker: NSObject {
         guard let context else { return }
         let arrival = visit.arrivalDate == .distantPast ? nil : visit.arrivalDate
         let departure = visit.departureDate == .distantFuture ? nil : visit.departureDate
+        // iOS can report again a visit you already deleted.
+        if let departure, let cleared = AppSettings.locationClearedAt, departure < cleared { return }
         let coord = visit.coordinate
         // iOS reports the arrival and later the same visit with its departure: update it.
         let all = (try? context.fetch(FetchDescriptor<PersistedVisit>(sortBy: [SortDescriptor(\.arrival, order: .reverse)]))) ?? []

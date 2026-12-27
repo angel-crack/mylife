@@ -85,7 +85,7 @@ final class EventRepository {
     }
 
     func seedMockEventsIfNeeded(_ events: [Event]) throws {
-        guard !events.isEmpty else { return }
+        guard !events.isEmpty, !UserDefaults.standard.bool(forKey: AppSettings.Key.sampleRemoved) else { return }
         guard try modelContext.fetchCount(FetchDescriptor<PersistedEvent>()) == 0 else { return }
         try save(events)
     }

@@ -419,7 +419,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = MyLifeWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 7KY9SMYP8D;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
@@ -451,7 +451,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = MyLifeWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 7KY9SMYP8D;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
@@ -482,7 +482,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = MyLifeWatchWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 7KY9SMYP8D;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
@@ -512,7 +512,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = MyLifeWatchWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 7KY9SMYP8D;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
@@ -542,7 +542,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = MyLifeWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 7KY9SMYP8D;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MyLifeWidgets/Info.plist;
@@ -570,7 +570,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = MyLifeWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 7KY9SMYP8D;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MyLifeWidgets/Info.plist;
@@ -726,10 +726,11 @@
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Dawn uses your location to recognize your places and drives. Locations stay on your iPhone.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Dawn uses motion activity to know when you're driving, without keeping GPS on all the time.";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 7KY9SMYP8D;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Dawn uses Face ID to open the app when you turn on the lock.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Dawn reads your sleep, activity, calories and mobility from Health to show how you sleep and move. Nothing is written to Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -765,10 +766,11 @@
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Dawn uses your location to recognize your places and drives. Locations stay on your iPhone.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Dawn uses motion activity to know when you're driving, without keeping GPS on all the time.";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 7KY9SMYP8D;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Dawn uses Face ID to open the app when you turn on the lock.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Dawn reads your sleep, activity, calories and mobility from Health to show how you sleep and move. Nothing is written to Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

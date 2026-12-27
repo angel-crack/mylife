@@ -15,6 +15,11 @@ struct TodayView: View {
     @Environment(TabSelectionStore.self) private var tabSelection
     @Environment(\.scenePhase) private var scenePhase
     @State private var viewModel: TodayViewModel
+    @AppStorage(AppSettings.Key.todaySentence) private var showsSentence = true
+    @AppStorage(AppSettings.Key.todayHabits) private var showsHabits = true
+    @AppStorage(AppSettings.Key.todayDay) private var showsDay = true
+    @AppStorage(AppSettings.Key.todayLatest) private var showsLatest = true
+    @AppStorage(AppSettings.Key.todaySpending) private var showsSpending = true
 
     init(repository: EventRepository, habitRepository: HabitRepository) {
         _viewModel = State(initialValue: TodayViewModel(repository: repository, habitRepository: habitRepository))
@@ -52,7 +57,7 @@ struct TodayView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: AppSpacing.xl) {
                 VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                    if let sentence = sentence(part) {
+                    if showsSentence, let sentence = sentence(part) {
                         Text(sentence).foregroundStyle(.secondary).padding(.horizontal, AppSpacing.xs)
                     }
                     SunArc(now: now, moments: moments(now), value: center.value, caption: center.caption)
@@ -69,7 +74,7 @@ struct TodayView: View {
                     habitsSection(viewModel.habits.filter { !$0.isCompletedToday }, title: "Still open")
                     daySection(showsSleep: true)
                 }
-                momentsSection
+                if showsLatest { momentsSection }
             }
             .padding(.horizontal, AppSpacing.lg)
             .padding(.bottom, AppSpacing.xl)
@@ -126,7 +131,7 @@ private extension TodayView {
         if part == .day, let night = lastNight { parts.append("slept \(night.asleep.sleepText)") }
         if let today = health.today, today.steps > 0 { parts.append("walked \(HealthMetric.steps.format(today.steps)) steps") }
         let spent = expenses(since: Calendar.current.startOfDay(for: Date()))
-        if !spent.isEmpty { parts.append("spent \(total(spent))") }
+        if showsSpending, !spent.isEmpty { parts.append("spent \(total(spent))") }
         return parts.isEmpty ? nil : "You \(parts.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))."
     }
 
@@ -169,7 +174,7 @@ private extension TodayView {
 
     @ViewBuilder
     func habitsSection(_ habits: [Habit], title: String) -> some View {
-        if !habits.isEmpty {
+        if showsHabits, !habits.isEmpty {
             VStack(alignment: .leading, spacing: AppSpacing.sm) {
                 TodayHeader(title: title, value: "\(viewModel.doneHabits) of \(habitCount)") { tabSelection.selection = .habits }
                 TodayHabits(habits: habits, store: viewModel)
@@ -177,8 +182,9 @@ private extension TodayView {
         }
     }
 
+    @ViewBuilder
     func daySection(showsSleep: Bool) -> some View {
-        TodaySection(title: "Your day") {
+        if showsDay { TodaySection(title: "Your day") {
             if !health.isConnected {
                 Button { tabSelection.selection = .health } label: {
                     TodayRow(title: "Connect Apple Health", detail: "To see your sleep and steps here", value: "")
@@ -196,9 +202,11 @@ private extension TodayView {
                              value: HealthMetric.steps.format(health.today?.steps ?? 0))
                 }
             }
-            Divider()
-            Button { tabSelection.selection = .money } label: { spentRow }
-        }
+            if showsSpending {
+                Divider()
+                Button { tabSelection.selection = .money } label: { spentRow }
+            }
+        } }
     }
 
     var spentRow: some View {
@@ -210,7 +218,7 @@ private extension TodayView {
 
     @ViewBuilder
     var momentsSection: some View {
-        let latest = viewModel.todaysEvents.sorted { $0.timestamp > $1.timestamp }
+        let latest = viewModel.todaysEvents.filter { showsSpending || $0.type != .expenseDetected }.sorted { $0.timestamp > $1.timestamp }
         if let message = viewModel.eventErrorMessage {
             Text(message).font(AppTypography.subheadline).foregroundStyle(.secondary)
         } else if !latest.isEmpty {

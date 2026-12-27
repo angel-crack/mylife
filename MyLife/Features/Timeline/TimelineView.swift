@@ -9,7 +9,10 @@ import SwiftData
 struct TimelineView: View {
     @State private var viewModel: TimelineViewModel
     @State private var section: Section = .timeline
-    @State private var timelineFilter = TimelineFilter()
+    @State private var timelineFilter = TimelineFilter.saved
+    @AppStorage(AppSettings.Key.timelineDays) private var savedDays = 3
+    @AppStorage(AppSettings.Key.timelineNewestFirst) private var savedNewestFirst = true
+    @AppStorage(AppSettings.Key.timelineSample) private var savedSample = false
     @Environment(\.scenePhase) private var scenePhase
     private let tracker = LocationTracker.shared
 
@@ -44,6 +47,8 @@ struct TimelineView: View {
         .onChange(of: tracker.revision) { _, _ in
             viewModel.refresh()
         }
+        // Settings changed while this tab was alive.
+        .onChange(of: "\(savedDays) \(savedNewestFirst) \(savedSample)") { _, _ in timelineFilter = .saved }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await tracker.refreshDrives() } }
         }
