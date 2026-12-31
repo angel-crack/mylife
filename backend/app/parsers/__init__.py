@@ -173,6 +173,19 @@ PATTERNS: list[Pattern] = [
         lambda m: "debit_card" if m.group("instr").lower().startswith("deb") else "credit_card",
         when=_compact_when,
     ),
+    # Bancolombia: Recibiste una transferencia por $50,000 de NAME en tu cuenta **3153, el 16/12/2026 a las 12:41.
+    # (Sent without a key: the amount comes before the name.)
+    Pattern(
+        "bancolombia.transfer_received",
+        "Bancolombia",
+        "transfer_in",
+        re.compile(
+            rf"recibiste una transferencia por {AMOUNT} de (?P<merchant>.+?) en tu cuenta \**(?P<last4>\d+),? el {DATE} (?:a las )?{TIME}",
+            re.I,
+        ),
+        lambda m: "account",
+        counterparty_group=None,
+    ),
     # Bancolombia: Recibiste un pago por $9,999,999.99 de CAPGEMINI CAPGE a tu cuenta AHORROS, el 08:15 a las 28/11/2026.
     # (Bancolombia really writes the time after "el" and the date after "a las".)
     Pattern(

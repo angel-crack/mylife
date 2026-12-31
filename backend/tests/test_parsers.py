@@ -126,6 +126,14 @@ def test_bancolombia_transfer_received():
     assert t.amount_minor == 120_000_00 and t.merchant == "Juan Gomez" and t.counterparty_account is None
 
 
+def test_bancolombia_transfer_received_without_a_key():
+    t = p("Bancolombia: Recibiste una transferencia por $115,000 de PEDRO EJEMPLO en tu cuenta **3153, el 16/12/2026 a las 12:41. "
+          "Si tienes dudas, hablemos: 018000931987. Siempre a tu lado.")
+    assert t.parser == "bancolombia.transfer_received" and t.kind == "transfer_in" and t.direction == "in"
+    assert t.amount_minor == 115_000_00 and t.merchant == "PEDRO EJEMPLO" and t.instrument_last4 == "3153"
+    assert t.occurred_at == datetime(2026, 12, 16, 12, 41, tzinfo=BOG)
+
+
 def test_bancolombia_button_payment():
     t = p("Bancolombia: Transferiste $80,000.00 por Boton Bancolombia a TIENDA EJEMPLO SAS desde producto *3153. 14/11/2026 19:20:05 ¿Dudas? 018000931987.")
     assert t.parser == "bancolombia.button_payment" and t.kind == "payment"
