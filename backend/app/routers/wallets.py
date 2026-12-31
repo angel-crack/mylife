@@ -13,10 +13,13 @@ Balances work from a check-in: you say how much there is right now (for a
 credit card, how much credit is available) and the app adds and subtracts every
 movement after it. The next check-in records how far reality was from what was
 expected; on a credit card that difference is the interest and fees charged.
+
+A credit card can also keep its interest rate, its monthly fees and what the
+last statement said. With those the app estimates the next payment.
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
@@ -47,6 +50,17 @@ class Balance(BaseModel):
     at: datetime
 
 
+class Statement(BaseModel):
+    """What a credit card statement says, copied from it."""
+    # The last day it covers, and the day to pay by.
+    cutoff: date
+    due: date | None = None
+    paymentMinor: int = Field(ge=0)
+    # Purchases paid in installments: what's left after this payment, and how much of it is charged each month.
+    deferredMinor: int = Field(default=0, ge=0)
+    installmentsMinor: int = Field(default=0, ge=0)
+
+
 class WalletIn(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     kind: Kind = "debit"
@@ -57,6 +71,9 @@ class WalletIn(BaseModel):
     creditLimitMinor: int | None = Field(default=None, gt=0)
     cutoffDay: int | None = Field(default=None, ge=1, le=31)
     dueDay: int | None = Field(default=None, ge=1, le=31)
+    interestRate: float | None = Field(default=None, ge=0, le=100)
+    monthlyFeesMinor: int | None = Field(default=None, ge=0)
+    statement: Statement | None = None
 
     _legacy = field_validator("kind", mode="before")(_kind)
 
@@ -71,6 +88,9 @@ class WalletPatch(BaseModel):
     creditLimitMinor: int | None = Field(default=None, gt=0)
     cutoffDay: int | None = Field(default=None, ge=1, le=31)
     dueDay: int | None = Field(default=None, ge=1, le=31)
+    interestRate: float | None = Field(default=None, ge=0, le=100)
+    monthlyFeesMinor: int | None = Field(default=None, ge=0)
+    statement: Statement | None = None
 
     _legacy = field_validator("kind", mode="before")(_kind)
 
@@ -85,11 +105,22 @@ class WalletOut(BaseModel):
     creditLimitMinor: int | None = None
     cutoffDay: int | None = None
     dueDay: int | None = None
+    # Effective annual rate, in percent (29.12).
+    interestRate: float | None = None
+    monthlyFeesMinor: int | None = None
+    statement: Statement | None = None
     balance: Balance | None = None
     createdAt: datetime
 
 
-CLEARABLE = ("creditLimitMinor", "cutoffDay", "dueDay")
+CLEARABLE = ("creditLimitMinor", "cutoffDay", "dueDay", "interestRate", "monthlyFeesMinor", "statement")
+
+
+def _stored(fields: dict) -> dict:
+    """MongoDB has no plain dates: the statement's are kept as "YYYY-MM-DD"."""
+    if fields.get("statement"):
+        fields["statement"] = {k: v.isoformat() if isinstance(v, date) else v for k, v in fields["statement"].items()}
+    return fields
 
 
 def _out(doc: dict) -> WalletOut:
@@ -108,14 +139,14 @@ async def list_wallets(principal: CurrentPrincipal, request: Request) -> list[Wa
 @router.post("", response_model=WalletOut, status_code=status.HTTP_201_CREATED)
 async def create_wallet(data: WalletIn, principal: CurrentPrincipal, request: Request) -> WalletOut:
     now = datetime.now(UTC)
-    doc = {"_id": str(uuid.uuid4()), "ownerSub": principal.sub, **data.model_dump(), "name": data.name.strip(), "createdAt": now, "updatedAt": now}
+    doc = {"_id": str(uuid.uuid4()), "ownerSub": principal.sub, **_stored(data.model_dump()), "name": data.name.strip(), "createdAt": now, "updatedAt": now}
     await request.app.state.db.wallets.insert_one(doc)
     return _out(doc)
 
 
 @router.patch("/{wallet_id}", response_model=WalletOut)
 async def update_wallet(wallet_id: str, patch: WalletPatch, principal: CurrentPrincipal, request: Request) -> WalletOut:
-    sent = patch.model_dump(exclude_unset=True)
+    sent = _stored(patch.model_dump(exclude_unset=True))
     changes = {k: v for k, v in sent.items() if v is not None}
     cleared = {k: "" for k in CLEARABLE if k in sent and sent[k] is None}
     if not changes and not cleared:

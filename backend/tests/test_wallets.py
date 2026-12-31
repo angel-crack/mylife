@@ -48,6 +48,23 @@ def test_types_and_credit_fields(client):
     assert kinds == ["debit", "credit"]
 
 
+def test_card_keeps_its_interest_and_last_statement(client):
+    statement = {"cutoff": "2026-11-15", "due": "2026-12-03", "paymentMinor": 500_000_00, "deferredMinor": 240_000_00, "installmentsMinor": 10_000_00}
+    card = client.post("/v1/wallets", json={"name": "Visa", "kind": "credit", "interestRate": 28.5, "monthlyFeesMinor": 30_000_00, "statement": statement}, headers=ME).json()
+    assert (card["interestRate"], card["monthlyFeesMinor"], card["statement"]) == (28.5, 30_000_00, statement)
+    # Changing something else keeps them; a new statement replaces the old one; null clears it.
+    url = f"/v1/wallets/{card['id']}"
+    assert client.patch(url, json={"name": "Visa Gold"}, headers=ME).json()["statement"] == statement
+    newer = client.patch(url, json={"statement": {"cutoff": "2026-12-15", "paymentMinor": 1}}, headers=ME).json()["statement"]
+    assert newer == {"cutoff": "2026-12-15", "due": None, "paymentMinor": 1, "deferredMinor": 0, "installmentsMinor": 0}
+    cleared = client.patch(url, json={"statement": None, "interestRate": None}, headers=ME).json()
+    assert cleared["statement"] is None and cleared["interestRate"] is None and cleared["monthlyFeesMinor"] == 30_000_00
+    assert client.patch(url, json={"interestRate": 130}, headers=ME).status_code == 422
+    assert client.patch(url, json={"statement": {"cutoff": "nope", "paymentMinor": 1}}, headers=ME).status_code == 422
+    # Wallets saved before this existed simply don't have them.
+    assert wallet(client, "Old", "debit")["statement"] is None
+
+
 def test_balance_check_ins_record_the_difference(client):
     card = wallet(client, "Visa", "credit")
     w = client.post(f"/v1/wallets/{card['id']}/balance", json={"amountMinor": 800_000_00, "at": "2026-11-01T12:00:00Z"}, headers=ME).json()
