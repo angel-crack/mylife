@@ -115,10 +115,10 @@ def test_answers_with_the_phones_figures(chat):
     assert (m["status"], m["answer"], m["question"]) == ("done", "Sí: te quedan **$5.100.000**.", "¿Me alcanza?")
     sent = chat.claude.seen[0]
     assert '"left":5100000' in sent["messages"][-1]["content"] and "Spanish" in sent["messages"][-1]["content"]
-    assert sent["model"] == "claude-haiku-5-5" and "fallbacks" not in sent
+    assert sent["model"] == "claude-sonnet-5-6" and sent["fallbacks"] == "default"
     h = chat.get("/v1/chat", headers=ME).json()
     assert h["enabled"] and len(h["messages"]) == 1
-    assert h["monthUsd"] == pytest.approx(0.0002)  # 1000 in, 200 out
+    assert h["monthUsd"] == pytest.approx(0.004)  # 1000 in, 200 out
     assert chat.get("/v1/chat", headers=OTHER).json()["messages"] == []
     assert chat.get(f"/v1/chat/{m['id']}", headers=OTHER).status_code == 404
 
@@ -132,8 +132,8 @@ def test_looks_up_movements_and_remembers_the_conversation(chat):
     chat.claude.script = [use("totals", group_by="category", **{"from": "2026-12-01", "to": "2026-12-31"}), say("En mercado."), say("Ya te dije.")]
     assert ask(chat, "¿En qué gasto más?")["answer"] == "En mercado."
     out = results(chat.claude)[0]
-    assert out["groups"][0] == {"category": "Mercado", "count": 2, "totals": {"COP": {"out": 100_000, "in": 0}}}
-    assert out["totals"] == {"COP": {"out": 150_000, "in": 0}}
+    assert out["groups"][0] == {"category": "Mercado", "count": 2, "totals": {"COP": {"out": 100_000, "in": 0, "net_spent": 100_000, "fixed": 0}}}
+    assert out["totals"] == {"COP": {"out": 150_000, "in": 0, "net_spent": 150_000, "fixed": 0}}
     ask(chat, "¿Seguro?")
     assert [x["content"] for x in chat.claude.seen[-1]["messages"][:2]] == ["¿En qué gasto más?", "En mercado."]
     # Figures are sent with the question, never kept.
@@ -149,8 +149,21 @@ def test_search_masks_numbers_and_never_sends_the_bank_message(chat):
     out = results(chat.claude)[0]
     assert [(m["name"], m["amount"]) for m in out["movements"]] == [("Cena", 70_000), ("Transfer •••4567", 30_000)]
     assert out["movements"][0]["note"] == "cuenta •••8901" and out["movements"][0]["excluded"] is True
-    assert out["totals"] == {"COP": {"out": 30_000, "in": 0}}  # excluded ones don't add up
+    assert out["totals"] == {"COP": {"out": 30_000, "in": 0, "net_spent": 30_000, "fixed": 0}}  # excluded ones don't add up
     assert "body" not in json.dumps(out) and "3001234567" not in json.dumps(chat.claude.seen)
+
+
+def test_totals_take_refunds_off_and_tell_fixed_expenses_apart(chat):
+    fun = category(chat, "Tenis")
+    spend(chat, 300_000, "Cancha", "2026-12-10", fun)
+    spend(chat, 200_000, "Amigo", "2026-12-10", fun, direction="in")
+    rent = chat.post("/v1/fixed-expenses", json={"name": "Clases", "amountMinor": 8_000_000, "categoryId": fun}, headers=ME)
+    assert rent.status_code == 201, rent.text
+    t = spend(chat, 80_000, "Clases", "2026-12-11", fun)
+    assert chat.patch(f"/v1/transactions/{t['id']}", json={"fixedExpenseId": rent.json()["id"]}, headers=ME).status_code == 200
+    chat.claude.script = [use("totals", group_by="category", **{"from": "2026-12-01", "to": "2026-12-31"}), say("Listo.")]
+    ask(chat)
+    assert results(chat.claude)[0]["totals"] == {"COP": {"out": 380_000, "in": 200_000, "net_spent": 180_000, "fixed": 80_000}}
 
 
 def test_only_your_own_movements(chat):
@@ -216,14 +229,15 @@ def test_off_without_a_key(client):  # noqa: F811
     assert client.post("/v1/chat", json={"text": "hola"}, headers=ME).status_code == 503
 
 
-def test_other_models_fall_back_and_cost_more(chat):
+def test_haiku_has_no_fallback_and_an_unknown_model_costs_the_most(chat):
     from app.config import get_settings
     from app.routers.chat import cost
 
-    get_settings().ai_chat_model = "claude-opus-5-6"
+    get_settings().ai_chat_model = "claude-haiku-5-5"
     chat.claude.script = [say("Bien.")]
     ask(chat)
-    assert chat.claude.seen[0]["fallbacks"] == "default"
+    assert "fallbacks" not in chat.claude.seen[0]
+    assert chat.get("/v1/chat", headers=ME).json()["monthUsd"] == pytest.approx(0.0002)
     used = SimpleNamespace(input_tokens=15_000, output_tokens=1_500, cache_read_input_tokens=0, cache_creation_input_tokens=0)
     assert cost("claude-opus-5-6", used) == pytest.approx(0.09)
     assert cost("something-new", used) == cost("claude-opus-5-6", used)

@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     # --- Chat about your money (Claude) ---
     # Empty: the chat is off and the app says so.
     anthropic_api_key: str = ""
-    ai_chat_model: str = "claude-haiku-5-5"
+    ai_chat_model: str = "claude-sonnet-5-6"
     ai_chat_effort: Literal["low", "medium", "high"] = "medium"
     ai_daily_questions: int = 60
     # No more questions once this much was spent in a calendar month (US dollars).

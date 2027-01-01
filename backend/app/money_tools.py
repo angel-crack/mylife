@@ -45,7 +45,8 @@ TOOLS: list[dict] = [
     {
         "name": "totals",
         "description": "Adds movements up by category, merchant or calendar month. Always use it for sums; never add up a list yourself. "
-        "Moves between the user's own accounts and excluded movements are left out.",
+        "Moves between the user's own accounts and excluded movements are left out. 'net_spent' is out minus in (what the app shows as spent: "
+        "money back from friends and refunds taken off); 'fixed' is the part of 'out' that pays a fixed expense.",
         "input_schema": {
             "type": "object",
             "properties": {"group_by": {"type": "string", "enum": ["category", "merchant", "month"]}, **_FILTERS},
@@ -123,10 +124,14 @@ def _pesos(minor: int) -> int:
 
 
 def _sums(docs: list[dict]) -> dict[str, dict[str, int]]:
-    """{"COP": {"out": …, "in": …}}: currencies are never mixed."""
-    out: dict[str, dict[str, int]] = defaultdict(lambda: {"out": 0, "in": 0})
+    """{"COP": {"out": …, "in": …, "net_spent": …, "fixed": …}}: currencies are never mixed."""
+    out: dict[str, dict[str, int]] = defaultdict(lambda: {"out": 0, "in": 0, "net_spent": 0, "fixed": 0})
     for d in docs:
-        out[d.get("currency") or "COP"]["in" if d.get("direction") == "in" else "out"] += d["amountMinor"]
+        sums, got = out[d.get("currency") or "COP"], d.get("direction") == "in"
+        sums["in" if got else "out"] += d["amountMinor"]
+        sums["net_spent"] += -d["amountMinor"] if got else d["amountMinor"]
+        if not got and d.get("fixedExpenseId") and not d.get("projectId"):
+            sums["fixed"] += d["amountMinor"]
     return {cur: {k: _pesos(v) for k, v in s.items()} for cur, s in out.items()}
 
 
@@ -144,6 +149,8 @@ async def search_movements(db, owner: str, tz: ZoneInfo, args: dict) -> dict:
                "amount": _pesos(d["amountMinor"]) if d.get("amountMinor") is not None else None, "category": names.get(d.get("categoryId"))}
         if (d.get("currency") or "COP") != "COP":
             row["currency"] = d["currency"]
+        if d.get("fixedExpenseId"):
+            row["fixed_expense"] = True
         if d.get("transferWalletId"):
             row["between_own_accounts"] = True
         if d.get("excluded"):
@@ -166,7 +173,7 @@ async def totals(db, owner: str, tz: ZoneInfo, args: dict) -> dict:
                "month": lambda: _when(d).astimezone(tz).strftime("%Y-%m")}[by]()
         groups[key].append(d)
     rows = [{by: k, "count": len(v), "totals": _sums(v)} for k, v in groups.items()]
-    rows.sort(key=(lambda r: r["month"]) if by == "month" else (lambda r: -max(sum(t.values()) for t in r["totals"].values())))
+    rows.sort(key=(lambda r: r["month"]) if by == "month" else (lambda r: -max(t["out"] + t["in"] for t in r["totals"].values())))
     return {"groups": rows[:MAX_GROUPS], "groups_found": len(rows), "totals": _sums(counted),
             "without_amount": sum(1 for d in docs if d.get("amountMinor") is None)}
 
