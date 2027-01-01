@@ -25,12 +25,12 @@ enum MoneyPeriod: Hashable {
     var label: String {
         switch self {
         case .budget(let p): p.title()
-        case .thisMonth: "This month"
-        case .lastMonth: "Last month"
-        case .last30Days: "Last 30 days"
-        case .last3Months: "Last 3 months"
-        case .thisYear: "This year"
-        case .all: "All time"
+        case .thisMonth: tr("This month")
+        case .lastMonth: tr("Last month")
+        case .last30Days: tr("Last 30 days")
+        case .last3Months: tr("Last 3 months")
+        case .thisYear: tr("This year")
+        case .all: tr("All time")
         case .custom(let from, let to):
             "\(from.formatted(.dateTime.day().month(.abbreviated))) – \(to.formatted(.dateTime.day().month(.abbreviated).year(.twoDigits)))"
         }

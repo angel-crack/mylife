@@ -1,0 +1,91 @@
+{
+  "sourceLanguage" : "en",
+  "version" : "1.0",
+  "strings" : {
+    "NSFaceIDUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dawn uses Face ID to open the app when you turn on the lock."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dawn usa Face ID para abrir la app cuando activas el bloqueo."
+          }
+        }
+      }
+    },
+    "NSHealthShareUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dawn reads your sleep, activity, calories and mobility from Health to show how you sleep and move. Nothing is written to Health."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dawn lee tu sueño, actividad, calorías y movilidad de Salud para mostrarte cómo duermes y te mueves. No escribe nada en Salud."
+          }
+        }
+      }
+    },
+    "NSLocationAlwaysAndWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dawn learns the places where you spend time and records your drives, even when the app is closed. Locations stay on your iPhone."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dawn aprende los lugares donde pasas tiempo y registra tus trayectos, incluso con la app cerrada. Las ubicaciones se quedan en tu iPhone."
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dawn uses your location to recognize your places and drives. Locations stay on your iPhone."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dawn usa tu ubicación para reconocer tus lugares y trayectos. Las ubicaciones se quedan en tu iPhone."
+          }
+        }
+      }
+    },
+    "NSMotionUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dawn uses motion activity to know when you're driving, without keeping GPS on all the time."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dawn usa la actividad de movimiento para saber cuándo conduces, sin tener el GPS encendido todo el tiempo."
+          }
+        }
+      }
+    }
+  }
+}

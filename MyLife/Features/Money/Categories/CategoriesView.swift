@@ -80,8 +80,8 @@ struct CategoriesView: View {
     private func detail(for category: RemoteCategory) -> String {
         let txs = store.transactions.filter { $0.categoryId == category.id && $0.counts }
         let rules = store.rules.filter { $0.categoryId == category.id }.count
-        var parts = ["\(txs.count) transaction\(txs.count == 1 ? "" : "s")"]
-        if rules > 0 { parts.append("\(rules) rule\(rules == 1 ? "" : "s")") }
+        var parts = [tr("\(txs.count) transaction\(txs.count == 1 ? "" : "s")")]
+        if rules > 0 { parts.append(tr("\(rules) rule\(rules == 1 ? "" : "s")")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -106,7 +106,7 @@ struct CategoryPickerView: View {
                     onPick(nil)
                     dismiss()
                 } label: {
-                    row(icon: "circle.dashed", tint: .gray, name: "Uncategorized", selected: selectedId == nil)
+                    row(icon: "circle.dashed", tint: .gray, name: tr("Uncategorized"), selected: selectedId == nil)
                 }
             }
             ForEach(kindsInOrder, id: \.self) { kind in

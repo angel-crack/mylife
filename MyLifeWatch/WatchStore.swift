@@ -71,6 +71,7 @@ final class WatchStore: NSObject {
     fileprivate func receive(_ data: Data?, confirming id: UUID?) {
         if let id { unconfirmed.remove(id) }
         guard let data, let fresh = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) else { return }
+        AppLanguage.follow(fresh.language)
         // Keep taps the iPhone hasn't seen yet.
         var merged = fresh
         for i in merged.habits.indices where unconfirmed.contains(merged.habits[i].id) {

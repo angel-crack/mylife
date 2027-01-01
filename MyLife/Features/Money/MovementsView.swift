@@ -18,10 +18,10 @@ struct MovementsView: View {
         List {
             Section {
                 HStack(spacing: AppSpacing.sm) {
-                    MetricCard(title: "Spent", value: MoneyStore.total(items.filter { $0.counts && $0.isOutgoing }),
+                    MetricCard(title: tr("Spent"), value: MoneyStore.total(items.filter { $0.counts && $0.isOutgoing }),
                                subtitle: filter.period.label, symbolName: "creditcard.fill", tint: .orange)
-                    MetricCard(title: "Received", value: MoneyStore.total(items.filter { $0.counts && !$0.isOutgoing }),
-                               subtitle: "\(items.count) movement\(items.count == 1 ? "" : "s")", symbolName: "arrow.down.circle.fill", tint: .green)
+                    MetricCard(title: tr("Received"), value: MoneyStore.total(items.filter { $0.counts && !$0.isOutgoing }),
+                               subtitle: tr("\(items.count) movement\(items.count == 1 ? "" : "s")"), symbolName: "arrow.down.circle.fill", tint: .green)
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
@@ -92,7 +92,7 @@ struct MovementsView: View {
                     }
                 }
                 if store.needsReviewCount > 0 {
-                    Button { filter.onlyNeedsReview = true } label: {
+                    Button { showNeedsReview() } label: {
                         Label("\(store.needsReviewCount) need an amount or review", systemImage: "exclamationmark.bubble.fill")
                             .foregroundStyle(AppColors.warning)
                     }
@@ -106,6 +106,17 @@ struct MovementsView: View {
             }
             .font(AppTypography.subheadline)
         }
+    }
+
+    /// Shows every movement the hint counts, also when they're outside the period on screen.
+    private func showNeedsReview() {
+        let pending = store.needsReview
+        var f = MoneyFilter(period: filter.period, onlyNeedsReview: true, newestFirst: filter.newestFirst)
+        if store.filtered(f).count < pending.count {
+            let periods = Set(pending.map { store.budgetCalendar.period(containing: $0.date) })
+            f.period = periods.count == 1 ? .budget(periods.first!) : .all
+        }
+        filter = f
     }
 
     private func row(_ t: RemoteTransaction) -> some View {

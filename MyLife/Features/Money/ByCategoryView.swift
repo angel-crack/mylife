@@ -46,7 +46,8 @@ struct ByCategoryView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(MoneyStore.format(total, currency: "COP"))
                             .font(.system(.title, design: .rounded).weight(.bold).monospacedDigit())
-                        Text("\(showIncome ? "Received" : "Spent") · \(filter.period.label) · \(groups.count) categor\(groups.count == 1 ? "y" : "ies")")
+                        Text([showIncome ? tr("Received") : tr("Spent"), filter.period.label,
+                              groups.count == 1 ? tr("1 category") : tr("\(groups.count) categories")].joined(separator: " · "))
                             .font(AppTypography.caption)
                             .foregroundStyle(AppColors.secondaryText)
                     }
@@ -121,7 +122,7 @@ struct ByCategoryView: View {
                 } else {
                     CategoryBadge(icon: "circle.dashed", tint: .gray, size: 22)
                 }
-                Text(group.category?.name ?? "Uncategorized")
+                Text(group.category?.name ?? tr("Uncategorized"))
                     .font(AppTypography.subheadline.weight(.semibold))
                     .foregroundStyle(AppColors.primaryText)
                 Text("\(group.items.count)")

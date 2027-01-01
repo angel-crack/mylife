@@ -19,8 +19,8 @@ struct DuplicatesView: View {
                 VStack(spacing: AppSpacing.lg) {
                     EmptyStateView(
                         symbolName: "checkmark.seal",
-                        title: "No possible duplicates",
-                        message: "When your bank sends the same purchase twice (same amount, same sender, seconds apart), both show up here for you to confirm."
+                        title: tr("No possible duplicates"),
+                        message: tr("When your bank sends the same purchase twice (same amount, same sender, seconds apart), both show up here for you to confirm.")
                     )
                     scanButton
                 }
@@ -60,7 +60,7 @@ struct DuplicatesView: View {
                 Task {
                     isScanning = true
                     if let groups = await store.scanDuplicates() {
-                        scanResult = groups == 0 ? "Nothing found." : "\(groups) group\(groups == 1 ? "" : "s") to review."
+                        scanResult = groups == 0 ? tr("Nothing found.") : tr("\(groups) group\(groups == 1 ? "" : "s") to review.")
                     }
                     isScanning = false
                 }
@@ -77,7 +77,7 @@ struct DuplicatesView: View {
     private func header(for group: DuplicateGroup) -> String {
         guard let first = group.transactions.first else { return "" }
         let seconds = group.transactions.map(\.receivedAt).max().map { Int($0.timeIntervalSince(first.receivedAt)) } ?? 0
-        return "\(first.amountText ?? "") · \(group.transactions.count) messages \(seconds)s apart"
+        return tr("\(first.amountText ?? "") · \(group.transactions.count) messages \(seconds)s apart")
     }
 }
 

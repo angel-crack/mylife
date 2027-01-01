@@ -38,9 +38,9 @@ final class MobilityStore {
         var id: Int { rawValue }
         var label: String {
             switch self {
-            case .week: "7 days"
-            case .month: "30 days"
-            case .quarter: "90 days"
+            case .week: tr("7 days")
+            case .month: tr("30 days")
+            case .quarter: tr("90 days")
             }
         }
     }
@@ -102,7 +102,7 @@ final class MobilityStore {
     /// Spending comes from the server, so it's loaded separately (and may be unavailable).
     func loadSpending() async {
         guard AuthService.shared.state == .signedIn else {
-            spendingUnavailable = "Sign in under Money to link your spending to places."
+            spendingUnavailable = tr("Sign in under Money to link your spending to places.")
             return
         }
         do {
@@ -329,23 +329,23 @@ final class MobilityStore {
         let near = (try? context.fetch(FetchDescriptor<PersistedDrive>(predicate: #Predicate { $0.start <= date && $0.end >= from }))) ?? []
         let where_ = MobilityAnalysis.whereabouts(at: date, visits: allVisits, drives: near.map { ($0.id, $0.start, $0.end) })
         let visit = { (id: UUID?) in id.flatMap { id in self.allVisits.first { $0.id == id } } }
-        let name = { (v: VisitRecord) in self.placeByVisit[v.id]?.name ?? "a place without a name" }
+        let name = { (v: VisitRecord) in self.placeByVisit[v.id]?.name ?? tr("a place without a name") }
         let time = { (d: Date) in d.formatted(date: .omitted, time: .shortened) }
         switch where_ {
         case .at(let id):
             guard let v = visit(id) else { break }
-            return Moment(title: "At \(name(v))", detail: isOngoing(v) ? "Since \(time(v.arrival))" : "\(time(v.arrival)) – \(time(v.departure)) · \(v.duration.durationText)", visit: v)
+            return Moment(title: tr("At \(name(v))"), detail: isOngoing(v) ? tr("Since \(time(v.arrival))") : "\(time(v.arrival)) – \(time(v.departure)) · \(v.duration.durationText)", visit: v)
         case .driving(let id):
             guard let d = near.first(where: { $0.id == id }) else { break }
-            return Moment(title: "Driving", detail: "\(time(d.start)) – \(time(d.end))", drive: d)
+            return Moment(title: tr("Driving"), detail: "\(time(d.start)) – \(time(d.end))", drive: d)
         case .between(let before, let after):
             let a = visit(before), b = visit(after)
             if let a, let b {
-                return Moment(title: "Between \(name(a)) and \(name(b))", detail: "Left at \(time(a.departure)), arrived at \(time(b.arrival))", visit: a)
+                return Moment(title: tr("Between \(name(a)) and \(name(b))"), detail: tr("Left at \(time(a.departure)), arrived at \(time(b.arrival))"), visit: a)
             }
-            if let a { return Moment(title: "After leaving \(name(a))", detail: "Left at \(time(a.departure))", visit: a) }
-            if let b { return Moment(title: "Before arriving at \(name(b))", detail: "Arrived at \(time(b.arrival))", visit: b) }
+            if let a { return Moment(title: tr("After leaving \(name(a))"), detail: tr("Left at \(time(a.departure))"), visit: a) }
+            if let b { return Moment(title: tr("Before arriving at \(name(b))"), detail: tr("Arrived at \(time(b.arrival))"), visit: b) }
         }
-        return Moment(title: "No location for that time", detail: "Dawn didn't record a stop or a drive around it.", isKnown: false)
+        return Moment(title: tr("No location for that time"), detail: tr("Dawn didn't record a stop or a drive around it."), isKnown: false)
     }
 }

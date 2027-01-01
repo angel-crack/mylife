@@ -25,7 +25,7 @@ struct HabitCard: View {
                             .font(AppTypography.headline)
                             .foregroundStyle(AppColors.primaryText)
                         if case .metric(let target, let unit) = habit.kind {
-                            Text("\(Int(habit.todayValue))/\(Int(target)) \(unit)")
+                            Text("\(Int(habit.todayValue))/\(Int(target)) \(trKnown(unit))")
                                 .font(AppTypography.caption)
                                 .foregroundStyle(AppColors.secondaryText)
                         }

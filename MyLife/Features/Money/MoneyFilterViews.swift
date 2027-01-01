@@ -20,7 +20,7 @@ struct MoneyFilterBar: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: AppSpacing.sm) {
                 Button { editing = true } label: {
-                    chip(filter.activeCount > 0 ? "Filters · \(filter.activeCount)" : "Filters",
+                    chip(filter.activeCount > 0 ? tr("Filters · \(filter.activeCount)") : tr("Filters"),
                          systemImage: "line.3.horizontal.decrease.circle", active: filter.activeCount > 0)
                 }
 
@@ -42,26 +42,26 @@ struct MoneyFilterBar: View {
     private var activeChips: [ActiveChip] {
         var out: [ActiveChip] = []
         if showsDirection, filter.direction != .all {
-            out.append(.init(label: filter.direction == .out ? "Money out" : "Money in") { filter.direction = .all })
+            out.append(.init(label: filter.direction == .out ? "Money out" : tr("Money in")) { filter.direction = .all })
         }
         if !filter.categoryIds.isEmpty {
-            let names = filter.categoryIds.map { $0 == MoneyFilter.uncategorized ? "Uncategorized" : (store.category(id: $0)?.name ?? "?") }.sorted()
-            out.append(.init(label: names.count == 1 ? names[0] : "\(names.count) categories") { filter.categoryIds = [] })
+            let names = filter.categoryIds.map { $0 == MoneyFilter.uncategorized ? tr("Uncategorized") : (store.category(id: $0)?.name ?? "?") }.sorted()
+            out.append(.init(label: names.count == 1 ? names[0] : tr("\(names.count) categories")) { filter.categoryIds = [] })
         }
         if !filter.walletIds.isEmpty {
-            let names = filter.walletIds.map { $0 == MoneyFilter.noWallet ? "No wallet" : (store.wallet(id: $0)?.name ?? "?") }.sorted()
-            out.append(.init(label: names.count == 1 ? names[0] : "\(names.count) wallets") { filter.walletIds = [] })
+            let names = filter.walletIds.map { $0 == MoneyFilter.noWallet ? tr("No wallet") : (store.wallet(id: $0)?.name ?? "?") }.sorted()
+            out.append(.init(label: names.count == 1 ? names[0] : tr("\(names.count) wallets")) { filter.walletIds = [] })
         }
         if !filter.institutions.isEmpty {
             let names = filter.institutions.sorted()
-            out.append(.init(label: names.count == 1 ? names[0] : "\(names.count) banks") { filter.institutions = [] })
+            out.append(.init(label: names.count == 1 ? trKnown(names[0]) : tr("\(names.count) banks")) { filter.institutions = [] })
         }
         if filter.minAmount != nil || filter.maxAmount != nil {
             out.append(.init(label: amountLabel) { filter.minAmount = nil; filter.maxAmount = nil })
         }
-        if filter.onlyNeedsReview { out.append(.init(label: "Needs review") { filter.onlyNeedsReview = false }) }
-        if filter.onlyDuplicates { out.append(.init(label: "Possible duplicates") { filter.onlyDuplicates = false }) }
-        if filter.hideExcluded { out.append(.init(label: "Hiding excluded") { filter.hideExcluded = false }) }
+        if filter.onlyNeedsReview { out.append(.init(label: tr("Needs review")) { filter.onlyNeedsReview = false }) }
+        if filter.onlyDuplicates { out.append(.init(label: tr("Possible duplicates")) { filter.onlyDuplicates = false }) }
+        if filter.hideExcluded { out.append(.init(label: tr("Hiding excluded")) { filter.hideExcluded = false }) }
         return out
     }
 
@@ -123,9 +123,9 @@ struct MoneyFilterSheet: View {
 
             Section("Amount") {
                 HStack {
-                    CurrencyTextField("Min", text: $minText)
+                    CurrencyTextField(tr("Min"), text: $minText)
                     Text("–").foregroundStyle(AppColors.secondaryText)
-                    CurrencyTextField("Max", text: $maxText)
+                    CurrencyTextField(tr("Max"), text: $maxText)
                 }
                 .font(AppTypography.body.monospacedDigit())
             }
@@ -136,7 +136,7 @@ struct MoneyFilterSheet: View {
                         toggleRow(wallet.name, icon: wallet.icon, tint: wallet.tint,
                                   isOn: filter.walletIds.contains(wallet.id)) { toggle(&filter.walletIds, wallet.id) }
                     }
-                    toggleRow("No wallet", icon: "questionmark", tint: .gray,
+                    toggleRow(tr("No wallet"), icon: "questionmark", tint: .gray,
                               isOn: filter.walletIds.contains(MoneyFilter.noWallet)) { toggle(&filter.walletIds, MoneyFilter.noWallet) }
                 } header: {
                     Text("Wallets")
@@ -147,7 +147,7 @@ struct MoneyFilterSheet: View {
 
             Section {
                 ForEach(store.institutions, id: \.self) { name in
-                    toggleRow(name, icon: name == "Cash" ? "banknote" : "building.columns", tint: .gray,
+                    toggleRow(trKnown(name), icon: name == "Cash" ? "banknote" : "building.columns", tint: .gray,
                               isOn: filter.institutions.contains(name)) { toggle(&filter.institutions, name) }
                 }
             } header: {
@@ -157,7 +157,7 @@ struct MoneyFilterSheet: View {
             }
 
             Section {
-                toggleRow("Uncategorized", icon: "circle.dashed", tint: .gray,
+                toggleRow(tr("Uncategorized"), icon: "circle.dashed", tint: .gray,
                           isOn: filter.categoryIds.contains(MoneyFilter.uncategorized)) { toggle(&filter.categoryIds, MoneyFilter.uncategorized) }
                 ForEach(store.categories) { category in
                     toggleRow(category.name, icon: category.icon, tint: category.tint,

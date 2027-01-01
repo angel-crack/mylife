@@ -85,15 +85,15 @@ struct SleepScoreCard: View {
     private func parts(_ score: SleepScore) -> [Part] {
         let percent = { (v: Double) in v.formatted(.percent.precision(.fractionLength(0))) }
         var out = [
-            Part(title: "Duration", icon: "moon.zzz.fill", fact: "\(night.asleep.sleepText) asleep", goal: "Goal 7 to 9 h", points: score.duration, max: 40),
-            Part(title: "Continuity", icon: "waveform.path", fact: "Asleep \(percent(night.efficiency)) of the night", goal: "Goal \(percent(0.9))", points: score.efficiency, max: 25),
+            Part(title: tr("Duration"), icon: "moon.zzz.fill", fact: tr("\(night.asleep.sleepText) asleep"), goal: tr("Goal 7 to 9 h"), points: score.duration, max: 40),
+            Part(title: tr("Continuity"), icon: "waveform.path", fact: tr("Asleep \(percent(night.efficiency)) of the night"), goal: tr("Goal \(percent(0.9))"), points: score.efficiency, max: 25),
         ]
         if let restoration = score.restoration, night.asleep > 0 {
-            out.append(Part(title: "Deep and REM", icon: "brain.head.profile", fact: "Deep \(percent(night.deep / night.asleep)), REM \(percent(night.rem / night.asleep))",
-                            goal: "Goal \(percent(0.13)) and \(percent(0.2))", points: restoration, max: 25))
+            out.append(Part(title: tr("Deep and REM"), icon: "brain.head.profile", fact: tr("Deep \(percent(night.deep / night.asleep)), REM \(percent(night.rem / night.asleep))"),
+                            goal: tr("Goal \(percent(0.13)) and \(percent(0.2))"), points: restoration, max: 25))
         }
         let n = night.awakenings
-        out.append(Part(title: "Interruptions", icon: "eye.fill", fact: n == 0 ? "Didn't wake up" : "Woke up \(n) time\(n == 1 ? "" : "s")", goal: "1 is normal",
+        out.append(Part(title: tr("Interruptions"), icon: "eye.fill", fact: n == 0 ? tr("Didn't wake up") : tr("Woke up \(n) time\(n == 1 ? "" : "s")"), goal: tr("1 is normal"),
                         points: score.interruptions, max: 10))
         return out
     }

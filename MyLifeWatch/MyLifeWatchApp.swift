@@ -152,15 +152,15 @@ struct TodayPage: View {
             PageTitle("Today")
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
-            row("moon.zzz.fill", .indigo, "Sleep",
+            row("moon.zzz.fill", .indigo, tr("Sleep"),
                 s.sleep.map { "\($0.asleepMinutes / 60)h \($0.asleepMinutes % 60)m" } ?? "—",
-                s.sleep.map { "Score \($0.score) · \($0.label)" })
-            row("figure.walk", .green, "Steps",
+                s.sleep.map { tr("Score \($0.score) · \($0.label)") })
+            row("figure.walk", .green, tr("Steps"),
                 (fresh ? s.activity : nil).map { $0.steps.formatted() } ?? "—",
-                (fresh ? s.activity : nil).map { "\($0.activeKcal) kcal active" })
-            row("dollarsign.circle.fill", .orange, "Spent today",
+                (fresh ? s.activity : nil).map { tr("\($0.activeKcal) kcal active") })
+            row("dollarsign.circle.fill", .orange, tr("Spent today"),
                 s.spending.map { money(fresh ? $0.todayMinor : 0, $0.currency) } ?? "—",
-                s.spending.map { "Month \(money($0.monthMinor, $0.currency))" })
+                s.spending.map { tr("Month \(money($0.monthMinor, $0.currency))") })
             if s.updatedAt != .distantPast {
                 Text("Updated \(s.updatedAt.formatted(.relative(presentation: .named)))")
                     .font(.caption2)

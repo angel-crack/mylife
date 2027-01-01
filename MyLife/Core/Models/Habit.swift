@@ -31,8 +31,8 @@ enum HabitDirection: String, CaseIterable, Identifiable, Hashable {
 
     var label: String {
         switch self {
-        case .build: return "Build"
-        case .quit: return "Quit"
+        case .build: return tr("Build")
+        case .quit: return tr("Quit")
         }
     }
 }
@@ -47,7 +47,7 @@ enum HabitCategory: String, CaseIterable, Identifiable, Hashable {
     case other
 
     var id: String { rawValue }
-    var label: String { rawValue.capitalized }
+    var label: String { trKnown(rawValue.capitalized) }
 }
 
 /// How often the user wants to maintain their streak.
@@ -61,10 +61,10 @@ enum StreakObjective: String, CaseIterable, Identifiable, Hashable {
 
     var label: String {
         switch self {
-        case .none: return "None"
-        case .daily: return "Daily"
-        case .weekly: return "Weekly"
-        case .monthly: return "Monthly"
+        case .none: return tr("None")
+        case .daily: return tr("Daily")
+        case .weekly: return tr("Weekly")
+        case .monthly: return tr("Monthly")
         }
     }
 }

@@ -62,19 +62,19 @@ enum HealthMetric: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .steps: "Steps"
-        case .distance: "Distance"
-        case .activeEnergy: "Active energy"
-        case .restingEnergy: "Resting energy"
-        case .exercise: "Exercise"
-        case .flights: "Flights climbed"
-        case .walkingSpeed: "Walking speed"
-        case .stepLength: "Step length"
-        case .asymmetry: "Walking asymmetry"
-        case .doubleSupport: "Double support time"
-        case .steadiness: "Walking steadiness"
-        case .sixMinuteWalk: "Six-minute walk"
-        case .restingHeartRate: "Resting heart rate"
+        case .steps: tr("Steps")
+        case .distance: tr("Distance")
+        case .activeEnergy: tr("Active energy")
+        case .restingEnergy: tr("Resting energy")
+        case .exercise: tr("Exercise")
+        case .flights: tr("Flights climbed")
+        case .walkingSpeed: tr("Walking speed")
+        case .stepLength: tr("Step length")
+        case .asymmetry: tr("Walking asymmetry")
+        case .doubleSupport: tr("Double support time")
+        case .steadiness: tr("Walking steadiness")
+        case .sixMinuteWalk: tr("Six-minute walk")
+        case .restingHeartRate: tr("Resting heart rate")
         }
     }
 
@@ -99,13 +99,13 @@ enum HealthMetric: String, CaseIterable, Identifiable {
     /// One line on what it means and which way is good.
     var explanation: String {
         switch self {
-        case .walkingSpeed: "How fast you walk on flat ground. Higher is generally better."
-        case .stepLength: "Distance between your feet when you step. Longer usually means steadier walking."
-        case .asymmetry: "How often one step is faster or slower than the other. Lower is better; under 10% is typical."
-        case .doubleSupport: "Share of each step with both feet on the ground. Lower is better; 20–40% is typical."
-        case .steadiness: "Apple's estimate of your stability while walking. Higher is better."
-        case .sixMinuteWalk: "Estimated distance you could walk in six minutes. Higher is better."
-        case .restingHeartRate: "Your heart rate at rest. Lower usually means better fitness and recovery."
+        case .walkingSpeed: tr("How fast you walk on flat ground. Higher is generally better.")
+        case .stepLength: tr("Distance between your feet when you step. Longer usually means steadier walking.")
+        case .asymmetry: tr("How often one step is faster or slower than the other. Lower is better; under 10% is typical.")
+        case .doubleSupport: tr("Share of each step with both feet on the ground. Lower is better; 20–40% is typical.")
+        case .steadiness: tr("Apple's estimate of your stability while walking. Higher is better.")
+        case .sixMinuteWalk: tr("Estimated distance you could walk in six minutes. Higher is better.")
+        case .restingHeartRate: tr("Your heart rate at rest. Lower usually means better fitness and recovery.")
         default: ""
         }
     }

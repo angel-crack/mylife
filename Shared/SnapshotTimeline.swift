@@ -24,6 +24,7 @@ nonisolated struct SnapshotProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {
         let now = Date()
         let snapshot = WidgetSnapshotStore.load()
+        AppLanguage.follow(snapshot.language)
         // A second entry at midnight shows the new day's habits as not done yet.
         let midnight = Calendar.current.startOfDay(for: now.addingTimeInterval(86_400))
         var dates = [now]

@@ -65,13 +65,13 @@ struct TodayView: View {
                 switch part {
                 case .morning:
                     if let night = lastNight { sleepSection(night) }
-                    habitsSection(viewModel.habits, title: "Habits")
+                    habitsSection(viewModel.habits, title: tr("Habits"))
                     daySection(showsSleep: lastNight == nil)
                 case .day:
-                    habitsSection(viewModel.habits, title: "Habits")
+                    habitsSection(viewModel.habits, title: tr("Habits"))
                     daySection(showsSleep: true)
                 case .evening:
-                    habitsSection(viewModel.habits.filter { !$0.isCompletedToday }, title: "Still open")
+                    habitsSection(viewModel.habits.filter { !$0.isCompletedToday }, title: tr("Still open"))
                     daySection(showsSleep: true)
                 }
                 if showsLatest { momentsSection }
@@ -108,12 +108,12 @@ private extension TodayView {
     var habitCount: Int { viewModel.habits.count }
 
     func center(_ part: DayPart) -> (value: String, caption: String) {
-        if part == .morning, let night = lastNight { return (night.asleep.sleepText, "asleep") }
-        guard habitCount > 0 else { return ("\(viewModel.todaysEvents.count)", viewModel.todaysEvents.count == 1 ? "moment today" : "moments today") }
+        if part == .morning, let night = lastNight { return (night.asleep.sleepText, tr("asleep")) }
+        guard habitCount > 0 else { return ("\(viewModel.todaysEvents.count)", viewModel.todaysEvents.count == 1 ? tr("moment today") : tr("moments today")) }
         let left = habitCount - viewModel.doneHabits
-        if left == 0 { return ("All done", "\(habitCount) of \(habitCount) habits") }
-        if part == .evening { return ("\(viewModel.doneHabits) of \(habitCount)", "habits done") }
-        return ("\(left) left", left == 1 ? "habit for today" : "habits for today")
+        if left == 0 { return (tr("All done"), tr("\(habitCount) of \(habitCount) habits")) }
+        if part == .evening { return (tr("\(viewModel.doneHabits) of \(habitCount)"), tr("habits done")) }
+        return (tr("\(left) left"), left == 1 ? tr("habit for today") : tr("habits for today"))
     }
 
     /// One sentence with what's really known; nothing when there's nothing to say.
@@ -122,17 +122,20 @@ private extension TodayView {
             guard let night = lastNight else { return nil }
             // The nights before this one, or it would be compared with itself.
             let before = health.nights.filter { $0.date < night.date }.prefix(7)
-            guard before.count >= 3 else { return "Your night scored \(night.score.value), \(night.score.label.lowercased())." }
+            guard before.count >= 3 else { return tr("Your night scored \(night.score.value), \(night.score.label.lowercased()).") }
             let minutes = Int((night.asleep - before.map(\.asleep).reduce(0, +) / Double(before.count)) / 60)
-            if abs(minutes) < 10 { return "You slept about as much as usual." }
-            return "You slept \(TimeInterval(abs(minutes) * 60).sleepText) \(minutes > 0 ? "more" : "less") than your usual night."
+            if abs(minutes) < 10 { return tr("You slept about as much as usual.") }
+            return minutes > 0 ? tr("You slept \(TimeInterval(abs(minutes) * 60).sleepText) more than your usual night.")
+                : tr("You slept \(TimeInterval(abs(minutes) * 60).sleepText) less than your usual night.")
         }
         var parts: [String] = []
-        if part == .day, let night = lastNight { parts.append("slept \(night.asleep.sleepText)") }
-        if let today = health.today, today.steps > 0 { parts.append("walked \(HealthMetric.steps.format(today.steps)) steps") }
+        if part == .day, let night = lastNight { parts.append(tr("slept \(night.asleep.sleepText)")) }
+        if let today = health.today, today.steps > 0 { parts.append(tr("walked \(HealthMetric.steps.format(today.steps)) steps")) }
         let spent = expenses(since: Calendar.current.startOfDay(for: Date()))
-        if showsSpending, !spent.isEmpty { parts.append("spent \(total(spent))") }
-        return parts.isEmpty ? nil : "You \(parts.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))."
+        if showsSpending, !spent.isEmpty { parts.append(tr("spent \(total(spent))")) }
+        guard !parts.isEmpty else { return nil }
+        let sentence = tr("You \(parts.formatted(.list(type: .and))).")
+        return sentence.prefix(1).uppercased() + sentence.dropFirst()
     }
 
     /// The night that ended today. Until Health has it, the one before must not pass for it.
@@ -164,10 +167,10 @@ private extension TodayView {
 
 private extension TodayView {
     func sleepSection(_ night: SleepNight) -> some View {
-        TodaySection(title: "Last night") {
+        TodaySection(title: tr("Last night")) {
             NavigationLink { SleepDetailView() } label: {
-                TodayRow(title: "Score \(night.score.value), \(night.score.label.lowercased())",
-                         detail: "\(night.sleepOnset.shortTimeString) to \(night.wakeUp.shortTimeString)", value: "See your night")
+                TodayRow(title: tr("Score \(night.score.value), \(night.score.label.lowercased())"),
+                         detail: tr("\(night.sleepOnset.shortTimeString) to \(night.wakeUp.shortTimeString)"), value: tr("See your night"))
             }
         }
     }
@@ -176,7 +179,7 @@ private extension TodayView {
     func habitsSection(_ habits: [Habit], title: String) -> some View {
         if showsHabits, !habits.isEmpty {
             VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                TodayHeader(title: title, value: "\(viewModel.doneHabits) of \(habitCount)") { tabSelection.selection = .habits }
+                TodayHeader(title: title, value: tr("\(viewModel.doneHabits) of \(habitCount)")) { tabSelection.selection = .habits }
                 TodayHabits(habits: habits, store: viewModel)
             }
         }
@@ -184,21 +187,21 @@ private extension TodayView {
 
     @ViewBuilder
     func daySection(showsSleep: Bool) -> some View {
-        if showsDay { TodaySection(title: "Your day") {
+        if showsDay { TodaySection(title: tr("Your day")) {
             if !health.isConnected {
                 Button { tabSelection.selection = .health } label: {
-                    TodayRow(title: "Connect Apple Health", detail: "To see your sleep and steps here", value: "")
+                    TodayRow(title: tr("Connect Apple Health"), detail: tr("To see your sleep and steps here"), value: "")
                 }
             } else {
                 if showsSleep {
                     NavigationLink { SleepDetailView() } label: {
-                        TodayRow(title: "Sleep", detail: lastNight.map { "Score \($0.score.value), \($0.score.label.lowercased())" } ?? "No data for last night",
+                        TodayRow(title: tr("Sleep"), detail: lastNight.map { tr("Score \($0.score.value), \($0.score.label.lowercased())") } ?? tr("No data for last night"),
                                  value: lastNight?.asleep.sleepText ?? "")
                     }
                     Divider()
                 }
                 Button { tabSelection.selection = .health } label: {
-                    TodayRow(title: "Steps", detail: health.today.map { "\(HealthMetric.activeEnergy.format($0.activeKcal)) active" } ?? "No data yet",
+                    TodayRow(title: tr("Steps"), detail: health.today.map { tr("\(HealthMetric.activeEnergy.format($0.activeKcal)) active") } ?? tr("No data yet"),
                              value: HealthMetric.steps.format(health.today?.steps ?? 0))
                 }
             }
@@ -210,10 +213,10 @@ private extension TodayView {
     }
 
     var spentRow: some View {
-        guard AuthService.shared.state == .signedIn else { return TodayRow(title: "Spent", detail: "Sign in under Money", value: "") }
+        guard AuthService.shared.state == .signedIn else { return TodayRow(title: tr("Spent"), detail: tr("Sign in under Money"), value: "") }
         let calendar = Calendar.current
         let month = expenses(since: calendar.dateInterval(of: .month, for: Date())?.start ?? Date())
-        return TodayRow(title: "Spent", detail: "\(total(month)) this month", value: total(expenses(since: calendar.startOfDay(for: Date()))))
+        return TodayRow(title: tr("Spent"), detail: tr("\(total(month)) this month"), value: total(expenses(since: calendar.startOfDay(for: Date()))))
     }
 
     @ViewBuilder
@@ -223,7 +226,7 @@ private extension TodayView {
             Text(message).font(AppTypography.subheadline).foregroundStyle(.secondary)
         } else if !latest.isEmpty {
             VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                TodayHeader(title: "Latest", value: latest.count > 4 ? "See all \(latest.count)" : "Timeline") { tabSelection.selection = .timeline }
+                TodayHeader(title: tr("Latest"), value: latest.count > 4 ? tr("See all \(latest.count)") : tr("Timeline")) { tabSelection.selection = .timeline }
                 VStack(spacing: AppSpacing.xs) {
                     ForEach(latest.prefix(4)) { event in
                         NavigationLink { EventDetailView(event: event) } label: { EventRow(event: event, placeName: mobility.place(for: event)?.name) }

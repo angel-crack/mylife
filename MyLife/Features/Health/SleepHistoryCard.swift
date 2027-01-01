@@ -24,9 +24,9 @@ struct SleepHistoryCard: View {
         AppCard {
             Text("History").font(AppTypography.headline)
             HStack(alignment: .top) {
-                stat(average?.sleepText ?? "–", "a night")
-                stat(averageScore.map(String.init) ?? "–", "score")
-                stat(spread.map { "±\(Int($0.rounded())) min" } ?? "–", "bedtime")
+                stat(average?.sleepText ?? "–", tr("a night"))
+                stat(averageScore.map(String.init) ?? "–", tr("score"))
+                stat(spread.map { "±\(Int($0.rounded())) min" } ?? "–", tr("bedtime"))
             }
             Text("Averages of your last 7 nights. A bedtime within ±30 min is a steady one.")
                 .font(AppTypography.caption)

@@ -87,7 +87,7 @@ final class WidgetSync {
         let activity = health.today.map { WidgetSnapshot.Activity(steps: Int($0.steps), activeKcal: Int($0.activeKcal)) }
         return WidgetSnapshot(updatedAt: now, day: calendar.startOfDay(for: now), habits: habits,
                               sleep: health.isConnected ? sleep : nil, activity: health.isConnected ? activity : nil,
-                              spending: spending(now: now, calendar: calendar))
+                              spending: spending(now: now, calendar: calendar), language: AppLanguage.current)
     }
 
     /// Spending recorded from bank messages and cash entries (as on the Dashboard).
@@ -115,6 +115,6 @@ final class WidgetSync {
         case .complete: "complete"
         }
         return WidgetSnapshot.HabitItem(id: habit.id, name: habit.name, iconKind: kind, iconValue: value, color: habit.colorToken.rawValue,
-                                        value: habit.todayValue, target: habit.target, unit: habit.unit, tap: tap, isAutomatic: habit.isAutomatic)
+                                        value: habit.todayValue, target: habit.target, unit: habit.unit.map(trKnown), tap: tap, isAutomatic: habit.isAutomatic)
     }
 }

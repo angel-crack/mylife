@@ -68,7 +68,7 @@ struct TransactionRow: View {
         if let institution = transaction.institution { parts.append(institution) }
         if let last4 = transaction.instrumentLast4 { parts.append("•••\(last4.suffix(4))") }
         parts.append(transaction.date.formatted(date: .omitted, time: .shortened))
-        if transaction.excluded { parts.append("excluded") }
+        if transaction.excluded { parts.append(tr("excluded")) }
         return parts.joined(separator: " · ")
     }
 }

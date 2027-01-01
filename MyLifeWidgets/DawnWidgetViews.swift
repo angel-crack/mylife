@@ -122,7 +122,7 @@ struct HabitsWidgetContent: View {
     private func arc(valueSize: CGFloat) -> some View {
         let left = items.filter { !$0.isDone }.count
         return WidgetArc(now: date, line: Double(items.count - left) / Double(items.count),
-                         value: left == 0 ? "All done" : "\(left) left", caption: "\(items.count - left) of \(items.count) done", valueSize: valueSize)
+                         value: left == 0 ? tr("All done") : tr("\(left) left"), caption: tr("\(items.count - left) of \(items.count) done"), valueSize: valueSize)
     }
 
     private func grid(columns: Int, rows: Int, circle: CGFloat, named: Bool) -> some View {
@@ -212,10 +212,10 @@ extension WidgetSnapshot {
 extension WidgetSnapshot.HabitItem {
     /// Fits under a circle: "155/350", "Done", "Tap".
     var shortCaption: String {
-        if isDone { return "Done" }
+        if isDone { return tr("Done") }
         guard tap == "complete" else { return caption }
         let number = { (v: Double) in
-            v >= 1000 ? "\((v / 1000).formatted(.number.precision(.fractionLength(0...1))))k" : v.formatted(.number.precision(.fractionLength(0...1)))
+            v >= 1000 ? tr("\((v / 1000).formatted(.number.precision(.fractionLength(0...1))))k") : v.formatted(.number.precision(.fractionLength(0...1)))
         }
         return "\(number(value))/\(number(target))"
     }
@@ -234,14 +234,14 @@ struct TodayWidgetContent: View {
         let items = snapshot.habits(on: date)
         let left = items.filter { !$0.isDone }.count
         let arc = WidgetArc(now: date, line: items.isEmpty ? 0 : Double(items.count - left) / Double(items.count),
-                            value: items.isEmpty ? "Dawn" : left == 0 ? "All done" : "\(left) left", caption: "habits today")
+                            value: items.isEmpty ? "Dawn" : left == 0 ? tr("All done") : tr("\(left) left"), caption: tr("habits today"))
         if family == .systemSmall {
             VStack(spacing: 8) {
                 arc.frame(height: 84)
                 VStack(spacing: 4) {
-                    row("moon.zzz.fill", "Slept", sleep)
+                    row("moon.zzz.fill", tr("Slept"), sleep)
                     // Spending can be hidden in Settings.
-                    if snapshot.spending != nil { row("creditcard.fill", "Spent", spent) } else { row("figure.walk", "Steps", steps) }
+                    if snapshot.spending != nil { row("creditcard.fill", tr("Spent"), spent) } else { row("figure.walk", tr("Steps"), steps) }
                 }
                 .frame(maxHeight: .infinity)
             }
@@ -249,12 +249,12 @@ struct TodayWidgetContent: View {
             HStack(spacing: 18) {
                 arc.frame(width: 132, height: 88)
                 VStack(alignment: .leading, spacing: 0) {
-                    big("Slept", sleep, snapshot.sleep.map { "Score \($0.score)" })
+                    big(tr("Slept"), sleep, snapshot.sleep.map { tr("Score \($0.score)") })
                     line
-                    big("Steps", steps, fresh ? snapshot.activity.map { "\($0.activeKcal) kcal" } : nil)
+                    big(tr("Steps"), steps, fresh ? snapshot.activity.map { "\($0.activeKcal) kcal" } : nil)
                     if let sp = snapshot.spending {
                         line
-                        big("Spent", spent, "\(money(sp.monthMinor, sp.currency)) this month")
+                        big(tr("Spent"), spent, tr("\(money(sp.monthMinor, sp.currency)) this month"))
                     }
                 }
             }

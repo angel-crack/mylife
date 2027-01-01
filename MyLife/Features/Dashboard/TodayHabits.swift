@@ -94,7 +94,7 @@ private struct HabitCircle: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(habit.name)
-        .accessibilityValue(done ? "Done" : count ?? (habit.isAutomatic ? "Fills by itself, not done yet" : "To do"))
+        .accessibilityValue(done ? tr("Done") : count ?? (habit.isAutomatic ? tr("Fills by itself, not done yet") : tr("To do")))
         .accessibilityHint("Tap to log, touch and hold for more")
         .accessibilityAction(named: "More options", onLongPress)
     }

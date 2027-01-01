@@ -132,8 +132,8 @@ struct RuleEditorView: View {
             } footer: {
                 if let preview {
                     let kept = preview.matching - preview.changeable
-                    Text("Matches \(preview.matching) stored transaction\(preview.matching == 1 ? "" : "s")"
-                         + (kept > 0 ? "; \(kept) keep the category you picked by hand." : "."))
+                    Text(tr("Matches \(preview.matching) stored transaction\(preview.matching == 1 ? "" : "s")")
+                         + (kept > 0 ? tr("; \(kept) keep the category you picked by hand.") : "."))
                 }
             }
 
@@ -190,7 +190,7 @@ struct RuleEditorView: View {
         )
         if let saved = await store.saveRule(id: rule?.id, draft) {
             if let applied = saved.applied, applied > 0 {
-                result = "Applied to \(applied) transaction\(applied == 1 ? "" : "s")."
+                result = tr("Applied to \(applied) transaction\(applied == 1 ? "" : "s").")
                 try? await Task.sleep(for: .seconds(1))
             }
             dismiss()

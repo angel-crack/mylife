@@ -16,13 +16,13 @@ struct HealthView: View {
             Group {
                 switch health.state {
                 case .unavailable:
-                    EmptyStateView(symbolName: "heart.slash", title: "Health isn't available", message: "Apple Health isn't available on this device.")
+                    EmptyStateView(symbolName: "heart.slash", title: tr("Health isn't available"), message: tr("Apple Health isn't available on this device."))
                 case .notConnected:
                     EmptyStateView(
                         symbolName: "heart.text.square.fill",
-                        title: "Connect Apple Health",
-                        message: "See how you sleep, how much you move and burn, and how your walking changes over time. Dawn only reads; it never writes to Health.",
-                        actionTitle: "Connect",
+                        title: tr("Connect Apple Health"),
+                        message: tr("See how you sleep, how much you move and burn, and how your walking changes over time. Dawn only reads; it never writes to Health."),
+                        actionTitle: tr("Connect"),
                         action: { Task { await health.connect() } }
                     )
                 default:
@@ -103,18 +103,18 @@ struct HealthView: View {
         return AppCard {
             Label("Calories", systemImage: "flame.fill").font(AppTypography.headline).foregroundStyle(.orange)
             HStack {
-                bigStat("Active", HealthMetric.activeEnergy.format(today?.activeKcal ?? 0), tint: .orange)
-                bigStat("Resting", HealthMetric.restingEnergy.format(today?.restingKcal ?? 0), tint: .yellow)
-                bigStat("Total today", HealthMetric.activeEnergy.format(today?.totalKcal ?? 0), tint: AppColors.primaryText)
+                bigStat(tr("Active"), HealthMetric.activeEnergy.format(today?.activeKcal ?? 0), tint: .orange)
+                bigStat(tr("Resting"), HealthMetric.restingEnergy.format(today?.restingKcal ?? 0), tint: .yellow)
+                bigStat(tr("Total today"), HealthMetric.activeEnergy.format(today?.totalKcal ?? 0), tint: AppColors.primaryText)
             }
             if !week.isEmpty {
                 Chart(week) { day in
                     BarMark(x: .value("Day", day.date, unit: .day), y: .value("kcal", day.activeKcal))
-                        .foregroundStyle(by: .value("Type", "Active"))
+                        .foregroundStyle(by: .value("Type", tr("Active")))
                     BarMark(x: .value("Day", day.date, unit: .day), y: .value("kcal", day.restingKcal))
-                        .foregroundStyle(by: .value("Type", "Resting"))
+                        .foregroundStyle(by: .value("Type", tr("Resting")))
                 }
-                .chartForegroundStyleScale(["Active": Color.orange, "Resting": Color.yellow.opacity(0.6)])
+                .chartForegroundStyleScale([tr("Active"): Color.orange, tr("Resting"): Color.yellow.opacity(0.6)])
                 .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.narrow)) } }
                 .frame(height: 150)
                 let avgActive = week.map(\.activeKcal).reduce(0, +) / Double(week.count)
@@ -133,12 +133,12 @@ struct HealthView: View {
         return AppCard {
             Label("Activity", systemImage: "figure.walk").font(AppTypography.headline).foregroundStyle(.green)
             HStack {
-                bigStat("Steps", HealthMetric.steps.format(today?.steps ?? 0), tint: .green)
-                bigStat("Distance", HealthMetric.distance.format(today?.distanceKm ?? 0), tint: .teal)
+                bigStat(tr("Steps"), HealthMetric.steps.format(today?.steps ?? 0), tint: .green)
+                bigStat(tr("Distance"), HealthMetric.distance.format(today?.distanceKm ?? 0), tint: .teal)
             }
             HStack {
-                bigStat("Exercise", HealthMetric.exercise.format(today?.exerciseMin ?? 0), tint: .mint)
-                bigStat("Flights", HealthMetric.flights.format(today?.flights ?? 0), tint: .blue)
+                bigStat(tr("Exercise"), HealthMetric.exercise.format(today?.exerciseMin ?? 0), tint: .mint)
+                bigStat(tr("Flights"), HealthMetric.flights.format(today?.flights ?? 0), tint: .blue)
             }
             if !week.isEmpty {
                 Chart(week) { day in
@@ -155,7 +155,7 @@ struct HealthView: View {
 
     private var mobilitySection: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            SectionHeader(title: "Mobility")
+            SectionHeader(title: tr("Mobility"))
             if health.mobility.isEmpty && health.restingHeartRate == nil {
                 AppCard {
                     Text("No mobility data yet. Carry your iPhone in a pocket while walking; Health calculates these over a few days.")
@@ -198,7 +198,7 @@ private struct MobilityTile: View {
                 .foregroundStyle(AppColors.primaryText)
             if let change = reading.change {
                 let good = (change >= 0) == reading.metric.higherIsBetter
-                Label(change.formatted(.percent.precision(.fractionLength(0)).sign(strategy: .always())) + " vs prev. 30d",
+                Label(change.formatted(.percent.precision(.fractionLength(0)).sign(strategy: .always())) + tr(" vs prev. 30d"),
                       systemImage: change >= 0 ? "arrow.up.right" : "arrow.down.right")
                     .font(.caption2)
                     .foregroundStyle(abs(change) < 0.02 ? AppColors.secondaryText : (good ? AppColors.positive : AppColors.warning))

@@ -18,20 +18,20 @@ extension Project {
 
     /// What to say first about it.
     func verdict(_ status: ProjectStatus, math: PlanMath, period: BudgetPeriod) -> (title: String, detail: String) {
-        guard isOpen else { return ("Finished", status.spent > 0 ? "You spent \(PlanText.money(status.spent)) on it." : "Nothing was spent on it.") }
-        if status.saved >= targetMinor { return ("You have it all", "Nothing more is set aside. Finish it when you're done paying for it.") }
+        guard isOpen else { return (tr("Finished"), status.spent > 0 ? tr("You spent \(PlanText.money(status.spent)) on it.") : tr("Nothing was spent on it.")) }
+        if status.saved >= targetMinor { return (tr("You have it all"), tr("Nothing more is set aside. Finish it when you're done paying for it.")) }
         let usual = amount(in: math.calendar.period(after: period, by: 1).key)
         guard let outlook = math.outlook(saved: status.saved, target: targetMinor, perPeriod: usual, from: period) else {
-            return ("Nothing is being set aside", "Choose an amount for each period to see when you would have it.")
+            return (tr("Nothing is being set aside"), tr("Choose an amount for each period to see when you would have it."))
         }
         let day = Self.long(outlook.date)
-        let pace = "\(outlook.periods) more period\(outlook.periods == 1 ? "" : "s"), setting aside \(PlanText.money(usual)) in each one."
-        guard let due else { return ("Ready on \(day)", pace) }
-        if outlook.date <= due { return ("On track for \(day)", pace) }
+        let pace = tr("\(outlook.periods) more period\(outlook.periods == 1 ? "" : "s"), setting aside \(PlanText.money(usual)) in each one.")
+        guard let due else { return (tr("Ready on \(day)"), pace) }
+        if outlook.date <= due { return (tr("On track for \(day)"), pace) }
         if let needed = math.needed(saved: status.saved, target: targetMinor, by: due, from: period) {
-            return ("You would have it on \(day)", "To make it by \(Self.long(due)), set aside \(PlanText.money(needed)) in each period.")
+            return (tr("You would have it on \(day)"), tr("To make it by \(Self.long(due)), set aside \(PlanText.money(needed)) in each period."))
         }
-        return ("You would have it on \(day)", "\(PlanText.money(targetMinor - status.saved)) still missing for \(Self.long(due)).")
+        return (tr("You would have it on \(day)"), tr("\(PlanText.money(targetMinor - status.saved)) still missing for \(Self.long(due))."))
     }
 
     static func long(_ date: Date) -> String {
@@ -59,7 +59,7 @@ struct ProjectRow: View {
             HStack {
                 Text(project.name).fontWeight(.medium).lineLimit(1)
                 Spacer()
-                Text(status.saved >= project.targetMinor ? "All saved" : share.formatted(.percent.precision(.fractionLength(0)).rounded(rule: .down)))
+                Text(status.saved >= project.targetMinor ? tr("All saved") : share.formatted(.percent.precision(.fractionLength(0)).rounded(rule: .down)))
                     .foregroundStyle(.secondary).monospacedDigit()
             }
             BudgetBar(share: share, isOver: false)
@@ -123,12 +123,12 @@ struct ProjectOptions: View {
     let period: BudgetPeriod
 
     var body: some View {
-        PlanCard(title: "If you set aside") {
+        PlanCard(title: tr("If you set aside")) {
             let options = Project.options(around: usual)
             ForEach(options, id: \.self) { minor in
                 if let outlook = math.outlook(saved: saved, target: project.targetMinor, perPeriod: minor, from: period) {
                     if minor != options.first { Divider() }
-                    PlanLine(title: PlanText.money(minor), detail: "\(outlook.periods) period\(outlook.periods == 1 ? "" : "s")\(minor == usual ? ", your plan" : "")",
+                    PlanLine(title: PlanText.money(minor), detail: tr("\(outlook.periods) period\(outlook.periods == 1 ? "" : "s")\(minor == usual ? tr(", your plan") : "")"),
                              value: outlook.date.formatted(.dateTime.day().month(.abbreviated).year()))
                 }
             }
@@ -140,7 +140,7 @@ struct ProjectCosts: View {
     let costs: [Project.Cost]
 
     var body: some View {
-        PlanCard(title: "What it will cost") {
+        PlanCard(title: tr("What it will cost")) {
             ForEach(Array(costs.enumerated()), id: \.offset) { i, cost in
                 if i > 0 { Divider() }
                 HStack {

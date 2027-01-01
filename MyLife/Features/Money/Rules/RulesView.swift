@@ -63,7 +63,7 @@ private struct RuleRow: View {
                     .lineLimit(2)
                 HStack(spacing: AppSpacing.xs) {
                     Image(systemName: "arrow.turn.down.right")
-                    Text(category?.name ?? "Missing category")
+                    Text(category?.name ?? tr("Missing category"))
                     if let alias = rule.merchantAlias { Text("· as “\(alias)”") }
                     if rule.excluded == true { Text("· excluded") }
                 }

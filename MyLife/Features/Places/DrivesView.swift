@@ -87,9 +87,9 @@ struct DrivesView: View {
                 AppCard {
                     Label("Time driving", systemImage: "car.fill").font(AppTypography.headline).foregroundStyle(.blue)
                     HStack {
-                        stat(store.totalDriving.durationText, "Total")
-                        stat(store.averagePerDay.durationText, "Per day")
-                        stat("\(store.drives.count)", "Drives")
+                        stat(store.totalDriving.durationText, tr("Total"))
+                        stat(store.averagePerDay.durationText, tr("Per day"))
+                        stat("\(store.drives.count)", tr("Drives"))
                         stat(store.totalDistance.distanceText, "Distance")
                     }
                     if !store.drives.isEmpty {
@@ -175,8 +175,8 @@ private struct DriveDaySection: View {
 
     private var title: String {
         let cal = Calendar.current
-        if cal.isDateInToday(day) { return "Today" }
-        if cal.isDateInYesterday(day) { return "Yesterday" }
+        if cal.isDateInToday(day) { return tr("Today") }
+        if cal.isDateInYesterday(day) { return tr("Yesterday") }
         return day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
     }
 }
@@ -216,7 +216,7 @@ private struct DriveRow: View {
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 Text(drive.duration.durationText).font(AppTypography.headline.monospacedDigit())
-                Text(points.count > 1 ? drive.distance.distanceText : "no route")
+                Text(points.count > 1 ? drive.distance.distanceText : tr("no route"))
                     .font(AppTypography.caption)
                     .foregroundStyle(AppColors.secondaryText)
             }
@@ -231,8 +231,8 @@ private struct DriveRow: View {
         let ends = store.placesJoined(by: drive)
         return switch (ends.from?.name, ends.to?.name) {
         case (let from?, let to?): "\(from) → \(to)"
-        case (nil, let to?): "To \(to)"
-        case (let from?, nil): "From \(from)"
+        case (nil, let to?): tr("To \(to)")
+        case (let from?, nil): tr("From \(from)")
         case (nil, nil): nil
         }
     }
@@ -251,7 +251,7 @@ struct DriveDetailView: View {
                     Map(initialPosition: .automatic) {
                         MapPolyline(coordinates: coords).stroke(.blue, lineWidth: 5)
                         if let first = coords.first { Marker(startLabel(ends.from?.name, points.first), systemImage: "flag", coordinate: first).tint(.green) }
-                        if let last = coords.last { Marker(ends.to?.name ?? "End", systemImage: "flag.checkered", coordinate: last).tint(.red) }
+                        if let last = coords.last { Marker(ends.to?.name ?? tr("End"), systemImage: "flag.checkered", coordinate: last).tint(.red) }
                     }
                     .frame(height: 300)
                     .listRowInsets(EdgeInsets())
@@ -271,8 +271,8 @@ struct DriveDetailView: View {
                         LabeledContent("Average speed", value: "\(Int(drive.distance / drive.duration * 3.6)) km/h")
                     }
                 }
-                if let from = ends.from { placeLink("From", from) }
-                if let to = ends.to { placeLink("To", to) }
+                if let from = ends.from { placeLink(tr("From"), from) }
+                if let to = ends.to { placeLink(tr("To"), to) }
             }
             AroundThenSection(from: drive.start, to: drive.end, margin: 1800)
         }
@@ -294,8 +294,8 @@ struct DriveDetailView: View {
 
     /// The route may begin a few streets after the place you left: don't put its name there.
     private func startLabel(_ name: String?, _ point: TrackPoint?) -> String {
-        guard let name else { return "Start" }
+        guard let name else { return tr("Start") }
         guard let point, abs(point.time.timeIntervalSince(drive.start)) > 180 else { return name }
-        return "Route starts here"
+        return tr("Route starts here")
     }
 }

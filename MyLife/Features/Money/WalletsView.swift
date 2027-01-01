@@ -116,12 +116,12 @@ private struct WalletsSummary: View {
                 .foregroundStyle(net < 0 ? AppColors.negative : AppColors.primaryText)
             Grid(alignment: .leading, horizontalSpacing: AppSpacing.lg, verticalSpacing: 4) {
                 GridRow {
-                    stat("Accounts & cash", cop(minor: cash), AppColors.primaryText)
-                    stat("Credit available", cop(minor: available), AppColors.primaryText)
+                    stat(tr("Accounts & cash"), cop(minor: cash), AppColors.primaryText)
+                    stat(tr("Credit available"), cop(minor: available), AppColors.primaryText)
                 }
                 GridRow {
-                    stat("Card debt", cop(minor: cardDebt), cardDebt > 0 ? AppColors.negative : AppColors.primaryText)
-                    stat("Owed to you · you owe", "\(cop(owed)) · \(cop(owe))", AppColors.primaryText)
+                    stat(tr("Card debt"), cop(minor: cardDebt), cardDebt > 0 ? AppColors.negative : AppColors.primaryText)
+                    stat(tr("Owed to you · you owe"), "\(cop(owed)) · \(cop(owe))", AppColors.primaryText)
                 }
             }
             Text("Net = accounts and cash − card debt + what people owe you − what you owe. Only wallets with a balance set count.")
@@ -155,7 +155,7 @@ struct WalletRow: View {
         HStack(spacing: AppSpacing.md) {
             CategoryBadge(icon: wallet?.icon ?? "questionmark", tint: wallet?.tint ?? .gray, size: 38)
             VStack(alignment: .leading, spacing: 2) {
-                Text(wallet?.name ?? "No wallet").font(AppTypography.headline)
+                Text(wallet?.name ?? tr("No wallet")).font(AppTypography.headline)
                 Text(subtitle(out: out)).font(AppTypography.caption).foregroundStyle(AppColors.secondaryText).lineLimit(1)
                 if let wallet, wallet.isCredit, let limit = wallet.creditLimitMinor, let state = store.ledger(for: wallet) {
                     ProgressView(value: Double(min(max(limit - state.currentMinor, 0), limit)), total: Double(limit))
@@ -179,11 +179,11 @@ struct WalletRow: View {
     }
 
     private func subtitle(out: Decimal) -> String {
-        guard let wallet else { return "\(items.count) movements" }
-        let spent = "−\(cop(out)) in \(items.count) movement\(items.count == 1 ? "" : "s")"
+        guard let wallet else { return tr("\(items.count) movements") }
+        let spent = tr("−\(cop(out)) in \(items.count) movement\(items.count == 1 ? "" : "s")")
         if wallet.isCash { return spent }
-        if wallet.isCredit, let limit = wallet.creditLimit { return "Limit \(cop(limit)) · \(spent)" }
-        return wallet.sources.isEmpty ? "No sources yet" : spent
+        if wallet.isCredit, let limit = wallet.creditLimit { return tr("Limit \(cop(limit)) · \(spent)") }
+        return wallet.sources.isEmpty ? tr("No sources yet") : spent
     }
 }
 
@@ -225,6 +225,14 @@ struct WalletEditor: View {
     @State private var newField: Wallet.Source.Field = .instrumentLast4
     @State private var newValue = ""
     @State private var limitText = ""
+    @State private var rateText = ""
+    @State private var feesText = ""
+    @State private var hasStatement = false
+    @State private var cutoffDate = Date()
+    @State private var dueDate = Date()
+    @State private var paymentText = ""
+    @State private var deferredText = ""
+    @State private var installmentsText = ""
     @State private var confirmDelete = false
     @State private var copied: String?
 
@@ -268,6 +276,8 @@ struct WalletEditor: View {
                     Text("The statement closes at the end of the cutoff day. Set the credit available from the card's screen; purchases take from it and payments add back.")
                 }
             }
+
+            if kind == .credit { estimateSections }
 
             Section("Look") {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: AppSpacing.md) {
@@ -314,6 +324,7 @@ struct WalletEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if limitText.isEmpty, let minor = draft.creditLimitMinor { limitText = CurrencyFormatting.text(minor: minor) }
+            fillEstimate()
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -323,18 +334,74 @@ struct WalletEditor: View {
                     d.name = d.name.trimmingCharacters(in: .whitespaces)
                     if kind == .cash { d.sources = [] }
                     d.creditLimitMinor = AmountInput.minorUnits(limitText)
+                    d.interestRate = rate
+                    d.monthlyFeesMinor = AmountInput.minorUnits(feesText)
+                    d.statement = statement
                     Task { if await store.saveWallet(id: walletId, d) { dismiss() } }
                 }
-                .disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty || (kind == .credit && (badRate || (hasStatement && statement == nil))))
             }
         }
     }
 
+    // MARK: Next payment
+
+    @ViewBuilder
+    private var estimateSections: some View {
+        Section {
+            LabeledContent("Interest (% a year)") {
+                TextField("0", text: $rateText).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+            }
+            amountRow("Monthly fees", $feesText)
+        } header: {
+            Text("Interest & fees")
+        } footer: {
+            Text("The effective annual rate (E.A.) on your statement. Fees are what the card charges every month: handling fee and insurance.")
+        }
+        Section {
+            Toggle("Last statement", isOn: $hasStatement)
+            if hasStatement {
+                DatePicker("Cutoff date", selection: $cutoffDate, displayedComponents: .date)
+                DatePicker("Pay by", selection: $dueDate, displayedComponents: .date)
+                amountRow("Payment", $paymentText)
+                amountRow("Left in installments", $deferredText)
+                amountRow("Installments each month", $installmentsText)
+            }
+        } footer: {
+            Text("Copy it from the statement when it arrives. Left in installments is what you'll still owe after this payment; each month is the sum of the installments of those purchases.")
+        }
+    }
+
+    private func amountRow(_ title: LocalizedStringKey, _ text: Binding<String>) -> some View {
+        LabeledContent(title) { CurrencyTextField("$ 0", text: text).multilineTextAlignment(.trailing) }
+    }
+
+    private var rate: Double? { Double(rateText.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")) }
+    private var badRate: Bool { !rateText.isEmpty && !(rate.map { (0...100).contains($0) } ?? false) }
+
+    private var statement: Wallet.Statement? {
+        guard hasStatement, let payment = AmountInput.minorUnits(paymentText) else { return nil }
+        return Wallet.Statement(cutoff: store.statementText(cutoffDate), due: store.statementText(dueDate), paymentMinor: payment,
+                                deferredMinor: AmountInput.minorUnits(deferredText) ?? 0, installmentsMinor: AmountInput.minorUnits(installmentsText) ?? 0)
+    }
+
+    private func fillEstimate() {
+        if rateText.isEmpty, let r = draft.interestRate { rateText = r.formatted(.number.grouping(.never).precision(.fractionLength(0...2))) }
+        if feesText.isEmpty, let minor = draft.monthlyFeesMinor { feesText = CurrencyFormatting.text(minor: minor) }
+        guard !hasStatement, let s = draft.statement else { return }
+        hasStatement = true
+        if let day = store.statementDay(s.cutoff) { cutoffDate = day }
+        dueDate = s.due.flatMap(store.statementDay) ?? cutoffDate
+        paymentText = CurrencyFormatting.text(minor: s.paymentMinor)
+        if s.deferredMinor > 0 { deferredText = CurrencyFormatting.text(minor: s.deferredMinor) }
+        if s.installmentsMinor > 0 { installmentsText = CurrencyFormatting.text(minor: s.installmentsMinor) }
+    }
+
     private var kindHelp: String {
         switch kind {
-        case .debit: "A bank account or debit card. Set how much it has; every movement after adds or takes from it."
-        case .credit: "A credit card. Purchases take from the credit available; paying the card gives it back. Differences when you update it are interest and fees."
-        case .cash: "Cash in your pocket. Entries made by hand go here; set how much you have now and then."
+        case .debit: tr("A bank account or debit card. Set how much it has; every movement after adds or takes from it.")
+        case .credit: tr("A credit card. Purchases take from the credit available; paying the card gives it back. Differences when you update it are interest and fees.")
+        case .cash: tr("Cash in your pocket. Entries made by hand go here; set how much you have now and then.")
         }
     }
 

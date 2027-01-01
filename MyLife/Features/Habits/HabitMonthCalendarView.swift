@@ -14,7 +14,8 @@ struct HabitMonthCalendarView: View {
     @State private var displayedMonth = Calendar.current.startOfDay(for: Date())
     @State private var isPresentingDatePicker = false
 
-    private static let weekdaySymbols = ["S", "M", "T", "W", "T", "F", "S"]
+    /// From Sunday, as the grid below.
+    private static let weekdaySymbols = Calendar.current.veryShortStandaloneWeekdaySymbols
     private static let columns = Array(repeating: GridItem(.flexible()), count: 7)
 
     private var monthTitle: String {

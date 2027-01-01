@@ -22,9 +22,9 @@ enum DayPart {
 
     var greeting: String {
         switch self {
-        case .morning: "Good morning"
-        case .day: "Good afternoon"
-        case .evening: "Good evening"
+        case .morning: tr("Good morning")
+        case .day: tr("Good afternoon")
+        case .evening: tr("Good evening")
         }
     }
 }

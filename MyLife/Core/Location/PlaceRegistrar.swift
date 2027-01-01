@@ -68,7 +68,7 @@ enum PlaceNamer {
 
 final class PlaceRegistrar {
     static let shared = PlaceRegistrar()
-    static let placeholder = "New place"
+    static let placeholder = tr("New place")
 
     private var isRunning = false
     private init() {}
@@ -118,7 +118,7 @@ final class PlaceRegistrar {
         if !places.contains(where: { $0.isVisible && ($0.icon == "house.fill" || homeNames.contains($0.name.lowercased())) }) {
             let nights = places.filter(\.isUnconfirmed).map { ($0, MobilityAnalysis.nights(visitsByPlace[$0.id] ?? [])) }
             if let (home, count) = nights.max(by: { $0.1 < $1.1 }), count >= 3 {
-                home.name = "Home"
+                home.name = tr("Home")
                 home.icon = "house.fill"
                 home.needsName = false
                 changed = true

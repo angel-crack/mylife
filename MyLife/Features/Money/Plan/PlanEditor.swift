@@ -49,7 +49,7 @@ struct PlanEditor: View {
             Section {
                 Toggle("Estimate it for me", isOn: $estimated)
                 if estimated {
-                    LabeledContent("Careful estimate", value: estimate.map(PlanText.money) ?? "No pay seen yet")
+                    LabeledContent("Careful estimate", value: estimate.map(PlanText.money) ?? tr("No pay seen yet"))
                 } else {
                     LabeledContent("I count on") { CurrencyTextField("$ 0", text: $incomeText).multilineTextAlignment(.trailing) }
                 }
@@ -65,7 +65,7 @@ struct PlanEditor: View {
                     LabeledContent {
                         CurrencyTextField("$ 0", text: $row.text).multilineTextAlignment(.trailing)
                     } label: {
-                        Text(store.category(id: row.id)?.name ?? "Category")
+                        Text(store.category(id: row.id)?.name ?? tr("Category"))
                     }
                 }
                 .onDelete { rows.remove(atOffsets: $0) }

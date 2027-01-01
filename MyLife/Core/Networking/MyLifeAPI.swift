@@ -55,10 +55,10 @@ struct RemoteTransaction: Codable, Identifiable, Hashable {
         if let merchantAlias { return merchantAlias }
         if let merchant { return merchant }
         switch kind {
-        case "transfer_out": return counterpartyAccount.map { "Transfer to *\($0.suffix(4))" } ?? "Transfer"
-        case "transfer_in": return parser == "bancolombia.international_in" ? "International transfer" : "Transfer received"
-        case "income": return "Payment received"
-        default: return parsed ? "Transaction" : "Needs review"
+        case "transfer_out": return counterpartyAccount.map { tr("Transfer to *\($0.suffix(4))") } ?? tr("Transfer")
+        case "transfer_in": return parser == "bancolombia.international_in" ? tr("International transfer") : tr("Transfer received")
+        case "income": return tr("Payment received")
+        default: return parsed ? tr("Transaction") : tr("Needs review")
         }
     }
 
@@ -69,7 +69,7 @@ struct RemoteTransaction: Codable, Identifiable, Hashable {
     }
 
     var summary: String {
-        guard let amountText else { return "\(title): open Dawn to add the amount." }
+        guard let amountText else { return tr("\(title): open Dawn to add the amount.") }
         return "\(amountText) · \(title)"
     }
 }
@@ -95,16 +95,16 @@ struct RuleCondition: Codable, Hashable, Identifiable {
 
         var label: String {
             switch self {
-            case .text: "Any text"
-            case .amount: "Amount"
-            case .merchant: "Merchant"
-            case .body: "Message text"
-            case .sender: "Sender"
-            case .institution: "Bank"
+            case .text: tr("Any text")
+            case .amount: tr("Amount")
+            case .merchant: tr("Merchant")
+            case .body: tr("Message text")
+            case .sender: tr("Sender")
+            case .institution: tr("Bank")
             case .kind: "Type"
-            case .direction: "Direction"
-            case .counterpartyAccount: "Account / key"
-            case .instrumentLast4: "Card / account ending"
+            case .direction: tr("Direction")
+            case .counterpartyAccount: tr("Account / key")
+            case .instrumentLast4: tr("Card / account ending")
             }
         }
     }
@@ -114,12 +114,12 @@ struct RuleCondition: Codable, Hashable, Identifiable {
 
         var label: String {
             switch self {
-            case .equals: "is"
-            case .contains: "contains"
-            case .notContains: "doesn't contain"
-            case .startsWith: "starts with"
-            case .greaterThan: "more than"
-            case .lessThan: "less than"
+            case .equals: tr("is")
+            case .contains: tr("contains")
+            case .notContains: tr("doesn't contain")
+            case .startsWith: tr("starts with")
+            case .greaterThan: tr("more than")
+            case .lessThan: tr("less than")
             }
         }
     }
@@ -134,9 +134,9 @@ struct RuleCondition: Codable, Hashable, Identifiable {
         switch field {
         case .amount: "50000"
         case .kind: "purchase, payment, transfer_out, transfer_in, income"
-        case .direction: "out or in"
+        case .direction: tr("out or in")
         case .institution: "Bancolombia"
-        default: "Value"
+        default: tr("Value")
         }
     }
 
@@ -160,7 +160,7 @@ struct RemoteRule: Codable, Identifiable, Hashable {
     let applied: Int?
 
     var summary: String {
-        conditions.map { "\($0.field.label) \($0.op.label) “\($0.value)”" }.joined(separator: " and ")
+        conditions.map { "\($0.field.label) \($0.op.label) “\($0.value)”" }.joined(separator: tr(" and "))
     }
 }
 
@@ -217,7 +217,7 @@ struct Wallet: Codable, Identifiable, Hashable {
             switch field {
             case .institution: value
             case .instrumentLast4: "•••\(value.suffix(4))"
-            case .sender: "SMS from \(value)"
+            case .sender: tr("SMS from \(value)")
             }
         }
     }
@@ -227,8 +227,8 @@ struct Wallet: Codable, Identifiable, Hashable {
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .debit: "Debit"
-            case .credit: "Credit"
+            case .debit: tr("Debit")
+            case .credit: tr("Credit")
             case .cash: "Cash"
             }
         }
@@ -239,6 +239,17 @@ struct Wallet: Codable, Identifiable, Hashable {
             case .cash: "banknote.fill"
             }
         }
+    }
+
+    /// What the card's last statement said. Dates are "yyyy-MM-dd".
+    struct Statement: Codable, Hashable {
+        /// The last day it covers.
+        var cutoff: String
+        var due: String?
+        var paymentMinor: Int
+        /// Left in installments after this payment, and how much of it is charged each month.
+        var deferredMinor: Int
+        var installmentsMinor: Int
     }
 
     /// How much there was at `at`; for a credit card, the credit available.
@@ -257,6 +268,10 @@ struct Wallet: Codable, Identifiable, Hashable {
     var creditLimitMinor: Int?
     var cutoffDay: Int?
     var dueDay: Int?
+    /// Effective annual rate, in percent (29.12).
+    var interestRate: Double?
+    var monthlyFeesMinor: Int?
+    var statement: Statement?
     var balance: Balance?
 
     var type: Kind { Kind(rawValue: kind) ?? .debit }
@@ -274,8 +289,13 @@ struct WalletDraft: Encodable {
     var creditLimitMinor: Int?
     var cutoffDay: Int?
     var dueDay: Int?
+    var interestRate: Double?
+    var monthlyFeesMinor: Int?
+    var statement: Wallet.Statement?
 
-    enum CodingKeys: String, CodingKey { case name, kind, icon, color, sources, creditLimitMinor, cutoffDay, dueDay }
+    enum CodingKeys: String, CodingKey {
+        case name, kind, icon, color, sources, creditLimitMinor, cutoffDay, dueDay, interestRate, monthlyFeesMinor, statement
+    }
 
     /// Credit fields are always sent (null clears them when editing).
     func encode(to encoder: Encoder) throws {
@@ -289,13 +309,17 @@ struct WalletDraft: Encodable {
         try c.encode(credit ? creditLimitMinor : nil, forKey: .creditLimitMinor)
         try c.encode(credit ? cutoffDay : nil, forKey: .cutoffDay)
         try c.encode(credit ? dueDay : nil, forKey: .dueDay)
+        try c.encode(credit ? interestRate : nil, forKey: .interestRate)
+        try c.encode(credit ? monthlyFeesMinor : nil, forKey: .monthlyFeesMinor)
+        try c.encode(credit ? statement : nil, forKey: .statement)
     }
 }
 
 extension WalletDraft {
     init(_ w: Wallet) {
         self.init(name: w.name, kind: w.type.rawValue, icon: w.icon, color: w.color, sources: w.sources,
-                  creditLimitMinor: w.creditLimitMinor, cutoffDay: w.cutoffDay, dueDay: w.dueDay)
+                  creditLimitMinor: w.creditLimitMinor, cutoffDay: w.cutoffDay, dueDay: w.dueDay,
+                  interestRate: w.interestRate, monthlyFeesMinor: w.monthlyFeesMinor, statement: w.statement)
     }
 }
 
@@ -338,7 +362,7 @@ struct Debt: Codable, Identifiable, Hashable {
     enum Direction: String, Codable, CaseIterable, Identifiable {
         case owedToMe, iOwe
         var id: String { rawValue }
-        var label: String { self == .owedToMe ? "Owed to me" : "I owe" }
+        var label: String { self == .owedToMe ? tr("Owed to me") : tr("I owe") }
     }
 
     let id: String
@@ -506,9 +530,9 @@ struct IngestResult: Codable {
     let transaction: RemoteTransaction?
 
     var summary: String {
-        if let ignored { return "Ignored: \(ignored)." }
-        guard let transaction else { return "Nothing recorded." }
-        return duplicate ? "Already recorded: \(transaction.summary)" : transaction.summary
+        if let ignored { return tr("Ignored: \(ignored).") }
+        guard let transaction else { return tr("Nothing recorded.") }
+        return duplicate ? tr("Already recorded: \(transaction.summary)") : transaction.summary
     }
 }
 
@@ -521,8 +545,8 @@ enum APIError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .status(_, let detail?): detail
-        case .status(let code, nil): "The server answered \(code)."
+        case .status(_, let detail?): trKnown(detail)
+        case .status(let code, nil): tr("The server answered \(code).")
         }
     }
 }
@@ -836,6 +860,26 @@ final class MyLifeAPI {
 
     func deleteRule(id: String) async throws {
         try await sendNoContent("DELETE", "v1/rules/\(id)")
+    }
+
+    // MARK: Chat
+
+    func chat() async throws -> ChatHistory {
+        try await send("GET", "v1/chat")
+    }
+
+    /// The answer comes later: ask for the message until it's done. `figures` is a JSON object.
+    func askChat(_ text: String, figures: [String: Any]) async throws -> ChatMessage {
+        let body: [String: Any] = ["text": text, "context": figures, "lang": AppLanguage.current == "es" ? "es" : "en", "tz": TimeZone.current.identifier]
+        return try await send("POST", "v1/chat", body: try JSONSerialization.data(withJSONObject: body))
+    }
+
+    func chatMessage(id: String) async throws -> ChatMessage {
+        try await send("GET", "v1/chat/\(id)")
+    }
+
+    func clearChat() async throws {
+        try await sendNoContent("DELETE", "v1/chat")
     }
 
     // MARK: Reading and habits

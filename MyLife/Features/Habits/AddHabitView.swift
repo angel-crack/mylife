@@ -183,7 +183,7 @@ struct AddHabitView: View {
 
             Picker("Icon Type", selection: $iconMode) {
                 ForEach(IconMode.allCases, id: \.self) { mode in
-                    Text(mode.rawValue).tag(mode)
+                    Text(trKnown(mode.rawValue)).tag(mode)
                 }
             }
             .pickerStyle(.segmented)
@@ -273,7 +273,7 @@ struct AddHabitView: View {
 
                 Picker("Registration", selection: $registrationStyle) {
                     ForEach(RegistrationStyle.allCases, id: \.self) { style in
-                        Text(style.rawValue).tag(style)
+                        Text(trKnown(style.rawValue)).tag(style)
                     }
                 }
                 .pickerStyle(.segmented)

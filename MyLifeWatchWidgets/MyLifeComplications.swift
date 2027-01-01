@@ -32,7 +32,7 @@ private extension SnapshotEntry {
 private func shortMoney(_ minor: Int) -> String {
     let amount = Double(minor) / 100
     if amount >= 1_000_000 { return "$\((amount / 1_000_000).formatted(.number.precision(.fractionLength(0...1))))M" }
-    if amount >= 1_000 { return "$\(Int((amount / 1_000).rounded()))k" }
+    if amount >= 1_000 { return tr("$\(Int((amount / 1_000).rounded()))k") }
     return "$\(Int(amount))"
 }
 
@@ -260,6 +260,6 @@ struct TodayComplicationView: View {
     }
 
     private func compactSteps(_ steps: Int) -> String {
-        steps >= 10_000 ? "\((Double(steps) / 1000).formatted(.number.precision(.fractionLength(1))))k" : steps.formatted()
+        steps >= 10_000 ? tr("\((Double(steps) / 1000).formatted(.number.precision(.fractionLength(1))))k") : steps.formatted()
     }
 }

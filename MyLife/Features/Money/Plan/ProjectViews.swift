@@ -38,9 +38,9 @@ struct ProjectDetailView: View {
                 ProjectHero(project: project, status: status, title: verdict.title, detail: verdict.detail)
                 if project.isOpen {
                     if status.saved < project.targetMinor || status.taken > 0 {
-                        PlanCard(title: "This period") {
+                        PlanCard(title: tr("This period")) {
                             Button { adjusting = true } label: {
-                                PlanLine(title: "Set aside", detail: project.amount(in: period.key) == usual ? "Tap to change it just this time" : "Only this time; then \(PlanText.money(usual))",
+                                PlanLine(title: tr("Set aside"), detail: project.amount(in: period.key) == usual ? tr("Tap to change it just this time") : tr("Only this time; then \(PlanText.money(usual))"),
                                          value: PlanText.money(status.taken))
                             }
                         }
@@ -50,7 +50,7 @@ struct ProjectDetailView: View {
                     }
                 }
                 if !project.costs.isEmpty { ProjectCosts(costs: project.costs) }
-                PlanCard(title: "Paid from this project") {
+                PlanCard(title: tr("Paid from this project")) {
                     ForEach(items) { t in
                         if store.transaction(id: t.id) != nil {
                             NavigationLink { TransactionDetailView(transactionId: t.id) } label: { row(t) }
@@ -81,7 +81,7 @@ struct ProjectDetailView: View {
     }
 
     private func row(_ t: RemoteTransaction) -> some View {
-        PlanLine(title: t.title, detail: t.date.formatted(date: .abbreviated, time: .shortened) + (t.counts ? "" : ", not counted"), value: t.amountText ?? "No amount")
+        PlanLine(title: t.title, detail: t.date.formatted(date: .abbreviated, time: .shortened) + (t.counts ? "" : tr(", not counted")), value: t.amountText ?? tr("No amount"))
     }
 }
 
@@ -367,9 +367,9 @@ struct ProjectEditor: View {
         let before = math.summary(period, now: Date()), after = changed.summary(period, now: Date())
         var out = "\(verdict.title). \(verdict.detail)"
         if let left = after.left, left < 0 {
-            out += " This period you would be \(PlanText.money(-left)) over."
+            out += tr(" This period you would be \(PlanText.money(-left)) over.")
         } else if let was = before.perDay, let now = after.perDay, was != now {
-            out += " In this period you would have \(PlanText.money(now)) a day instead of \(PlanText.money(was))."
+            out += tr(" In this period you would have \(PlanText.money(now)) a day instead of \(PlanText.money(was)).")
         }
         return out
     }

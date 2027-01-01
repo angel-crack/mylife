@@ -111,7 +111,8 @@ final class MoneyStore {
     // MARK: Derived
 
     /// Recognized messages still missing something: no amount, or not recognized at all.
-    var needsReviewCount: Int { transactions.filter { $0.isMissingAmount || !$0.parsed }.count }
+    var needsReview: [RemoteTransaction] { transactions.filter { $0.isMissingAmount || !$0.parsed } }
+    var needsReviewCount: Int { needsReview.count }
     var uncategorizedCount: Int { transactions.filter { $0.categoryId == nil && !$0.isMissingAmount }.count }
 
     func category(id: String?) -> RemoteCategory? {
@@ -231,7 +232,7 @@ final class MoneyStore {
             transactions.removeAll { $0.id == transaction.id }
             if let eventRepository { try? TransactionEventRecorder.remove(transactionId: transaction.id, in: eventRepository) }
             try await refreshDuplicates()
-            offerUndo(Removal(id: transaction.id, message: "Deleted “\(transaction.title)”"))
+            offerUndo(Removal(id: transaction.id, message: tr("Deleted “\(transaction.title)”")))
         }
     }
 
@@ -244,7 +245,7 @@ final class MoneyStore {
             if let eventRepository { try? TransactionEventRecorder.remove(transactionId: draggedId, in: eventRepository) }
             replace(result.kept)
             try await refreshDuplicates()
-            offerUndo(Removal(id: draggedId, message: "Merged “\(dragged.title)” into “\(target.title)”"))
+            offerUndo(Removal(id: draggedId, message: tr("Merged “\(dragged.title)” into “\(target.title)”")))
         }
     }
 
@@ -410,7 +411,7 @@ final class MoneyStore {
         guard plan != nil else { return nil }
         let period = currentPeriod
         return PlanAlertCheck(summary: planMath.summary(period, now: Date()), period: period.key,
-                              categoryName: { self.category(id: $0)?.name ?? "a category" }, money: PlanText.money, muted: AppSettings.mutedAlerts)
+                              categoryName: { self.category(id: $0)?.name ?? tr("a category") }, money: PlanText.money, muted: AppSettings.mutedAlerts)
     }
 
     /// Earnings: anything in an income category, or a bank pay notice not sorted yet.
@@ -431,10 +432,12 @@ final class MoneyStore {
     /// Moves between your own wallets (like paying the card) are neither spending nor income.
     var planMath: PlanMath {
         let older = (planHistory ?? []).filter { t in loadedFrom.map { t.date < $0 } ?? false }
+        let cards = Set(wallets.filter(\.isCredit).map(\.id))
         func movement(_ t: RemoteTransaction) -> PlanMovement? {
             guard t.counts, t.transferWalletId == nil, Self.isPesos(t), let minor = t.amountMinor else { return nil }
             return PlanMovement(date: t.date, minor: minor, isOut: t.isOutgoing, categoryId: t.categoryId, isPay: isPay(t),
-                                fixedId: t.projectId == nil ? t.fixedExpenseId : nil, projectId: t.projectId)
+                                fixedId: t.projectId == nil ? t.fixedExpenseId : nil, projectId: t.projectId,
+                                onCard: walletId(for: t).map(cards.contains) ?? false)
         }
         return PlanMath(calendar: budgetCalendar, movements: (older + transactions).compactMap(movement), incomeMinor: plan?.incomeMinor, earlyDays: plan?.earlyDays ?? 4,
                         budgets: Dictionary((plan?.budgets ?? []).map { ($0.categoryId, $0.amountMinor) }, uniquingKeysWith: { a, _ in a }),
@@ -549,6 +552,80 @@ final class MoneyStore {
     func cardSpending(_ wallet: Wallet, from: Date, to: Date) -> Decimal {
         transactions.filter { $0.date >= from && $0.date < to && walletId(for: $0) == wallet.id && $0.transferWalletId == nil }
             .reduce(Decimal(0)) { $0 + ($1.isOutgoing ? 1 : -1) * ($1.amount ?? 0) }
+    }
+
+    /// "yyyy-MM-dd" ↔ the start of that day here.
+    func statementDay(_ text: String) -> Date? {
+        let p = text.split(separator: "-").compactMap { Int($0) }
+        return p.count == 3 ? calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2])) : nil
+    }
+
+    func statementText(_ day: Date) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: day)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    /// Cutoffs since the card's saved statement: 0 while it's the latest one.
+    private func cyclesSinceStatement(_ statement: Wallet.Statement, _ cycle: WalletLedger.Cycle) -> Int {
+        guard let cutoff = statementDay(statement.cutoff), let closed = calendar.date(byAdding: .day, value: 1, to: cutoff) else { return 0 }
+        return max(calendar.dateComponents([.month], from: closed, to: cycle.lastCutoff).month ?? 0, 0)
+    }
+
+    /// The statement to pay now, when the last one is saved: what it asks for and what was paid since it closed.
+    struct CardDue {
+        let amountMinor: Int
+        let paidMinor: Int
+        let by: Date?
+        var leftMinor: Int { max(amountMinor - paidMinor, 0) }
+    }
+
+    func cardDue(for wallet: Wallet, now: Date = Date()) -> CardDue? {
+        guard let cycle = cycle(for: wallet, now: now), let s = wallet.statement, cyclesSinceStatement(s, cycle) == 0 else { return nil }
+        let paid = transactions.filter { $0.transferWalletId == wallet.id && $0.isOutgoing && $0.date >= cycle.lastCutoff }.reduce(0) { $0 + ($1.amountMinor ?? 0) }
+        return CardDue(amountMinor: s.paymentMinor, paidMinor: paid, by: s.due.flatMap(statementDay) ?? cycle.due)
+    }
+
+    /// The payment the next statement will probably ask for.
+    func cardEstimate(for wallet: Wallet, now: Date = Date()) -> CardEstimate? {
+        guard let cycle = cycle(for: wallet, now: now), let previous = calendar.date(byAdding: .month, value: -1, to: cycle.lastCutoff) else { return nil }
+        func minor(_ from: Date, _ to: Date) -> Int { NSDecimalNumber(decimal: cardSpending(wallet, from: from, to: to) * 100).intValue }
+        var input = CardEstimate.Input(cycleStart: cycle.lastCutoff, cycleEnd: cycle.nextCutoff, now: now,
+                                       spentThisCycle: minor(cycle.lastCutoff, cycle.nextCutoff), spentLastCycle: minor(previous, cycle.lastCutoff),
+                                       interestRate: wallet.interestRate ?? 0, fees: wallet.monthlyFeesMinor ?? 0)
+        if let s = wallet.statement {
+            input.deferred = s.deferredMinor
+            input.installments = s.installmentsMinor
+            input.cyclesSinceStatement = cyclesSinceStatement(s, cycle)
+        }
+        return CardEstimate(input)
+    }
+
+    /// When the next statement will have to be paid.
+    func nextCardDue(for wallet: Wallet, now: Date = Date()) -> Date? {
+        cycle(for: wallet, now: now).flatMap { cycle(for: wallet, now: $0.nextCutoff)?.due }
+    }
+
+    /// What's left of the period's income after paying the cards (nil without cards or income).
+    func cash(in period: BudgetPeriod, now: Date = Date()) -> PlanMath.Cash? {
+        let credit = wallets.filter(\.isCredit)
+        guard !credit.isEmpty, plan != nil else { return nil }
+        func inside(_ date: Date?) -> Bool { date.map { $0 >= period.start && $0 < period.end } ?? false }
+        var payments: [CardPayment] = [], missing: [String] = []
+        for card in credit {
+            let paid = transactions.filter { $0.transferWalletId == card.id && $0.isOutgoing && $0.counts && inside($0.date) }.reduce(0) { $0 + ($1.amountMinor ?? 0) }
+            let statementDue = card.statement?.due.flatMap(statementDay)
+            if let statement = card.statement, inside(statementDue) {
+                payments.append(CardPayment(name: card.name, minor: max(statement.paymentMinor, paid), by: statementDue))
+            } else if let next = nextCardDue(for: card, now: now), inside(next), let estimate = cardEstimate(for: card, now: now) {
+                // The higher figure: better to have some left over than to fall short.
+                payments.append(CardPayment(name: card.name, minor: max(estimate.high, paid), by: next, isEstimate: true))
+            } else if paid > 0 {
+                payments.append(CardPayment(name: card.name, minor: paid, by: nil))
+            } else if inside(cycle(for: card, now: now)?.due) {
+                missing.append(card.name)
+            }
+        }
+        return planMath.cash(period, now: now, cards: payments, missing: missing)
     }
 
     func adjustments(for wallet: Wallet) -> [WalletAdjustment] {

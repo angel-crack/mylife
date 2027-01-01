@@ -33,6 +33,7 @@ struct PlanView: View {
                             .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                     }
                     if !MoneyAlerts.shared.isOn, !MoneyAlerts.shared.wasOffered { offer }
+                    if let cash = store.cash(in: period) { CashCard(cash: cash) }
                     budgets(summary)
                     projects(math)
                     origin(summary)
@@ -61,7 +62,7 @@ struct PlanView: View {
         let last = Calendar.current.date(byAdding: .day, value: -1, to: period.end) ?? period.end
         let day = Date.FormatStyle.dateTime.day().month(.abbreviated)
         let value = if left < 0 { "\(money(-left)) over" } else if open { money(s.perDay ?? 0) } else { "\(money(left)) left" }
-        let caption = if left < 0 { open ? "with \(days(s.daysLeft)) to go" : "at the end" } else { open ? "a day until \(last.formatted(day))" : "at the end" }
+        let caption = if left < 0 { open ? tr("with \(days(s.daysLeft)) to go") : tr("at the end") } else { open ? tr("a day until \(last.formatted(day))") : tr("at the end") }
         return VStack(alignment: .leading, spacing: AppSpacing.md) {
             ArcCard(sun: open ? s.timeShare : nil, line: s.moneyShare, value: value, caption: caption,
                     start: period.start.formatted(day), end: last.formatted(day))
@@ -76,20 +77,20 @@ struct PlanView: View {
     }
 
     private func sentence(_ s: PlanMath.Summary, left: Int) -> String {
-        guard s.daysLeft > 0 else { return "You spent \(money(s.spent)) of \(money(s.toSpend ?? 0))." }
-        if left < 0 { return "You have spent \(money(s.spent)) of \(money(s.toSpend ?? 0))." }
-        let start = "\(money(left)) left, \(days(s.daysLeft)) to go."
+        guard s.daysLeft > 0 else { return tr("You spent \(money(s.spent)) of \(money(s.toSpend ?? 0)).") }
+        if left < 0 { return tr("You have spent \(money(s.spent)) of \(money(s.toSpend ?? 0)).") }
+        let start = tr("\(money(left)) left, \(days(s.daysLeft)) to go.")
         guard let end = s.projectedLeft else { return start }
-        return end < 0 ? "\(start) At this pace you would close \(money(-end)) over." : "\(start) At this pace you would have \(money(end)) to spare."
+        return end < 0 ? tr("\(start) At this pace you would close \(money(-end)) over.") : tr("\(start) At this pace you would have \(money(end)) to spare.")
     }
 
     /// The number is only as good as what's recorded: say what's missing and how fresh it is.
     private var notes: [String] {
         var out: [String] = []
         let missing = store.leftOut(of: period)
-        if missing > 0 { out.append("\(missing) movement\(missing == 1 ? "" : "s") not counted: no amount yet, or not in pesos.") }
-        if store.projectsFailed { out.append("Your projects couldn't be read, so nothing is set aside for them here.") }
-        if let last = store.transactions.map(\.date).max() { out.append("Last movement \(last.formatted(.relative(presentation: .named))).") }
+        if missing > 0 { out.append(tr("\(missing) movement\(missing == 1 ? "" : "s") not counted: no amount yet, or not in pesos.")) }
+        if store.projectsFailed { out.append(tr("Your projects couldn't be read, so nothing is set aside for them here.")) }
+        if let last = store.transactions.map(\.date).max() { out.append(tr("Last movement \(last.formatted(.relative(presentation: .named))).")) }
         return out
     }
 
@@ -114,7 +115,7 @@ struct PlanView: View {
     @ViewBuilder
     private func budgets(_ s: PlanMath.Summary) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            header("Budgets", action: s.budgets.isEmpty ? nil : "Edit")
+            header(tr("Budgets"), action: s.budgets.isEmpty ? nil : tr("Edit"))
             card {
                 if s.budgets.isEmpty {
                     Button { editing = true } label: {
@@ -130,7 +131,7 @@ struct PlanView: View {
                         NavigationLink { BudgetDetailView(categoryId: item.id, period: period) } label: { row(item) }
                         Divider()
                     }
-                    LabeledContent("Everything else", value: "\(money(s.spentElsewhere)) spent").padding(.vertical, AppSpacing.md)
+                    LabeledContent("Everything else", value: tr("\(money(s.spentElsewhere)) spent")).padding(.vertical, AppSpacing.md)
                 }
             }
         }
@@ -139,7 +140,7 @@ struct PlanView: View {
     private func row(_ item: PlanMath.BudgetStatus) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text(store.category(id: item.id)?.name ?? "Category").fontWeight(.medium)
+                Text(store.category(id: item.id)?.name ?? tr("Category")).fontWeight(.medium)
                 Spacer()
                 Text(item.isOver ? "\(money(-item.left)) over" : "\(money(item.left)) left")
                     .fontWeight(item.isOver ? .bold : .regular)
@@ -201,41 +202,41 @@ struct PlanView: View {
 
     private func origin(_ s: PlanMath.Summary) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            header("Where it comes from", action: s.budgets.isEmpty ? "Edit" : nil)
+            header(tr("Where it comes from"), action: s.budgets.isEmpty ? tr("Edit") : nil)
             card {
                 NavigationLink { PayView(period: period) } label: {
-                    PlanLine(title: "Income", detail: incomeDetail(s.income), value: money(s.income.used ?? 0))
+                    PlanLine(title: tr("Income"), detail: incomeDetail(s.income), value: money(s.income.used ?? 0))
                 }
                 Divider()
                 let unsorted = store.unsortedIncome(in: period)
                 if !unsorted.isEmpty {
                     NavigationLink { PayView(period: period) } label: {
-                        PlanLine(title: "Received, no category", detail: "Not counted until you sort it",
+                        PlanLine(title: tr("Received, no category"), detail: tr("Not counted until you sort it"),
                                  value: money(unsorted.reduce(0) { $0 + ($1.amountMinor ?? 0) }))
                     }
                     Divider()
                 }
                 NavigationLink { FixedExpensesView(period: period) } label: {
-                    PlanLine(title: "Fixed expenses", detail: "Kept aside, paid or not", value: "− \(money(s.fixed))")
+                    PlanLine(title: tr("Fixed expenses"), detail: tr("Kept aside, paid or not"), value: "− \(money(s.fixed))")
                 }
                 Divider()
                 if s.projects != 0 {
-                    PlanLine(title: "Projects", detail: s.projects > 0 ? "Set aside in this period" : "Left over from a finished one",
+                    PlanLine(title: tr("Projects"), detail: s.projects > 0 ? tr("Set aside in this period") : tr("Left over from a finished one"),
                              value: "\(s.projects > 0 ? "−" : "+") \(money(abs(s.projects)))")
                     Divider()
                 }
-                PlanLine(title: "To spend", detail: "\(money(s.spent)) spent so far", value: money(s.toSpend ?? 0))
+                PlanLine(title: tr("To spend"), detail: tr("\(money(s.spent)) spent so far"), value: money(s.toSpend ?? 0))
             }
         }
     }
 
     private func incomeDetail(_ income: PlanMath.Income) -> String {
-        guard let expected = income.expected else { return "What has arrived" }
-        if income.received == 0 { return store.plan?.incomeMinor == nil ? "Careful estimate, not paid yet" : "Your figure, not paid yet" }
-        guard income.isComplete else { return "\(money(income.received)) arrived so far" }
+        guard let expected = income.expected else { return tr("What has arrived") }
+        if income.received == 0 { return store.plan?.incomeMinor == nil ? tr("Careful estimate, not paid yet") : tr("Your figure, not paid yet") }
+        guard income.isComplete else { return tr("\(money(income.received)) arrived so far") }
         let extra = income.received - expected
-        if extra == 0 { return "Arrived as expected" }
-        return "\(money(abs(extra))) \(extra > 0 ? "more" : "less") than expected"
+        if extra == 0 { return tr("Arrived as expected") }
+        return extra > 0 ? tr("\(money(abs(extra))) more than expected") : tr("\(money(abs(extra))) less than expected")
     }
 
     // MARK: Without data
@@ -279,7 +280,7 @@ struct PlanView: View {
     }
 
     private func money(_ minor: Int) -> String { PlanText.money(minor) }
-    private func days(_ n: Int) -> String { "\(n) day\(n == 1 ? "" : "s")" }
+    private func days(_ n: Int) -> String { tr("\(n) day\(n == 1 ? "" : "s")") }
     private func percent(_ share: Double) -> String { share.formatted(.percent.precision(.fractionLength(0))) }
 }
 
@@ -359,7 +360,7 @@ struct BudgetDetailView: View {
                 }
             }
         }
-        .navigationTitle(store.category(id: categoryId)?.name ?? "Budget")
+        .navigationTitle(store.category(id: categoryId)?.name ?? tr("Budget"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }

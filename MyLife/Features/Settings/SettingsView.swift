@@ -22,50 +22,50 @@ struct SettingsView: View {
         List {
             Section {
                 NavigationLink { AccountSettings() } label: {
-                    row("Account", "person.fill", .blue, auth.state == .signedIn ? "Signed in" : "Signed out")
+                    row(tr("Account"), "person.fill", .blue, auth.state == .signedIn ? tr("Signed in") : tr("Signed out"))
                 }
                 NavigationLink { PrivacySettings() } label: {
-                    row("Lock & privacy", "lock.fill", .gray, AppLock.shared.isOn ? "Locked" : "")
+                    row(tr("Lock & privacy"), "lock.fill", .gray, AppLock.shared.isOn ? tr("Locked") : "")
                 }
             }
 
             Section("The app") {
                 NavigationLink { GeneralSettings() } label: {
-                    row("Appearance & start", "circle.lefthalf.filled", .indigo, AppearanceMode(rawValue: appearance)?.label ?? "")
+                    row(tr("Language & appearance"), "circle.lefthalf.filled", .indigo, AppearanceMode(rawValue: appearance)?.label ?? "")
                 }
-                NavigationLink { TodaySettings() } label: { row("Today", "sun.horizon.fill", AppColors.daySky) }
+                NavigationLink { TodaySettings() } label: { row(tr("Today"), "sun.horizon.fill", AppColors.daySky) }
                 NavigationLink { NotificationSettings() } label: {
-                    row("Notifications", "bell.badge.fill", .red, MoneyAlerts.shared.isOn && !MoneyAlerts.shared.isBlocked ? "On" : "Off")
+                    row(tr("Notifications"), "bell.badge.fill", .red, MoneyAlerts.shared.isOn && !MoneyAlerts.shared.isBlocked ? tr("On") : tr("Off"))
                 }
-                NavigationLink { WidgetSettings() } label: { row("Widgets & Apple Watch", "square.grid.2x2.fill", .purple) }
+                NavigationLink { WidgetSettings() } label: { row(tr("Widgets & Apple Watch"), "square.grid.2x2.fill", .purple) }
             }
 
             Section("What Dawn records") {
                 NavigationLink { TimelineSettings() } label: {
-                    row("Timeline", "clock.fill", .orange, TimelineFilter.label(days: timelineDays))
+                    row(tr("Timeline"), "clock.fill", .orange, TimelineFilter.label(days: timelineDays))
                 }
                 NavigationLink { PlacesSettings() } label: {
-                    row("Drives & places", "location.fill", .teal, !recordsPlaces ? "Off" : tracker.hasAlways ? "On" : "Needs permission")
+                    row(tr("Drives & places"), "location.fill", .teal, !recordsPlaces ? tr("Off") : tracker.hasAlways ? tr("On") : tr("Needs permission"))
                 }
                 NavigationLink { HealthSettings() } label: {
-                    row("Apple Health", "heart.fill", .pink, health.isConnected ? "Connected" : "Off")
+                    row("Apple Health", "heart.fill", .pink, health.isConnected ? tr("Connected") : tr("Off"))
                 }
             }
 
             if auth.state == .signedIn {
                 Section("Money") {
                     NavigationLink { MoneySettingsView() } label: {
-                        row("Periods & fixed expenses", "calendar", .green, "From day \(money.settings.startDay)")
+                        row(tr("Periods & fixed expenses"), "calendar", .green, tr("From day \(money.settings.startDay)"))
                     }
-                    NavigationLink { CategoriesView() } label: { row("Categories", "square.grid.2x2", .green, count(money.categories.count)) }
-                    NavigationLink { RulesView() } label: { row("Rules", "wand.and.stars", .green, count(money.rules.count)) }
-                    NavigationLink { WalletsView(period: .budget(money.currentPeriod)) } label: { row("Wallets", "wallet.bifold.fill", .green, count(money.wallets.count)) }
+                    NavigationLink { CategoriesView() } label: { row(tr("Categories"), "square.grid.2x2", .green, count(money.categories.count)) }
+                    NavigationLink { RulesView() } label: { row(tr("Rules"), "wand.and.stars", .green, count(money.rules.count)) }
+                    NavigationLink { WalletsView(period: .budget(money.currentPeriod)) } label: { row(tr("Wallets"), "wallet.bifold.fill", .green, count(money.wallets.count)) }
                 }
             }
 
             Section {
-                NavigationLink { DataSettings() } label: { row("Your data", "externaldrive.fill", .brown) }
-                NavigationLink { AboutSettings() } label: { row("About Dawn", "info.circle.fill", .gray, AboutSettings.version) }
+                NavigationLink { DataSettings() } label: { row(tr("Your data"), "externaldrive.fill", .brown) }
+                NavigationLink { AboutSettings() } label: { row(tr("About Dawn"), "info.circle.fill", .gray, AboutSettings.version) }
             }
         }
         .navigationTitle("Settings")

@@ -93,18 +93,18 @@ struct Event: Identifiable, Codable, Hashable {
 extension EventType {
     var displayName: String {
         switch self {
-        case .sleepStarted: return "Sleep Started"
-        case .sleepEnded: return "Sleep Ended"
-        case .workoutStarted: return "Workout Started"
-        case .workoutEnded: return "Workout Ended"
-        case .locationChanged: return "Location Changed"
-        case .arrivedAtPlace: return "Arrived"
-        case .leftPlace: return "Left"
-        case .tripStarted: return "Trip Started"
-        case .tripEnded: return "Trip Ended"
-        case .messageReceived: return "Message Received"
-        case .expenseDetected: return "Expense Detected"
-        case .habitCompleted: return "Habit Completed"
+        case .sleepStarted: return tr("Sleep Started")
+        case .sleepEnded: return tr("Sleep Ended")
+        case .workoutStarted: return tr("Workout Started")
+        case .workoutEnded: return tr("Workout Ended")
+        case .locationChanged: return tr("Location Changed")
+        case .arrivedAtPlace: return tr("Arrived")
+        case .leftPlace: return String(localized: "event.left", defaultValue: "Left", comment: "Left a place")
+        case .tripStarted: return tr("Trip Started")
+        case .tripEnded: return tr("Trip Ended")
+        case .messageReceived: return tr("Message Received")
+        case .expenseDetected: return tr("Expense Detected")
+        case .habitCompleted: return tr("Habit Completed")
         }
     }
 
@@ -126,12 +126,12 @@ extension EventType {
 extension EventSource {
     var displayName: String {
         switch self {
-        case .healthKit: return "HealthKit"
-        case .coreLocation: return "Core Location"
-        case .shortcuts: return "Shortcuts"
-        case .manual: return "Manual"
-        case .backend: return "Backend"
-        case .mock: return "Mock"
+        case .healthKit: return tr("HealthKit")
+        case .coreLocation: return tr("Core Location")
+        case .shortcuts: return tr("Shortcuts")
+        case .manual: return tr("Manual")
+        case .backend: return tr("Backend")
+        case .mock: return tr("Mock")
         }
     }
 }

@@ -29,7 +29,7 @@ final class AppLock {
 
     /// Proves it works before turning it on (or off).
     func set(_ on: Bool) async {
-        guard on != isOn, await authenticate(on ? "Turn on the lock" : "Turn off the lock") else { return }
+        guard on != isOn, await authenticate(on ? tr("Turn on the lock") : tr("Turn off the lock")) else { return }
         isOn = on
         UserDefaults.standard.set(on, forKey: AppSettings.Key.appLock)
     }
@@ -55,7 +55,7 @@ final class AppLock {
 
     func unlock() async {
         wasAsked = true
-        guard await authenticate("Open Dawn") else { return }
+        guard await authenticate(tr("Open Dawn")) else { return }
         isLocked = false
         uncover()
     }

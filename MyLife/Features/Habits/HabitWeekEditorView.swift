@@ -36,7 +36,7 @@ struct HabitWeekEditorView: View {
 
     private var selectedDayLabel: String {
         Calendar.current.isDateInToday(selectedDate)
-            ? "Today"
+            ? tr("Today")
             : selectedDate.formatted(.dateTime.weekday(.wide).day().month())
     }
 
@@ -51,7 +51,7 @@ struct HabitWeekEditorView: View {
                 case .boolean:
                     booleanEditor
                 case .metric(let target, let unit):
-                    metricEditor(target: target, unit: unit)
+                    metricEditor(target: target, unit: trKnown(unit))
                 }
 
                 Spacer()

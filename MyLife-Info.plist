@@ -8,5 +8,8 @@
 	<array>
 		<string>location</string>
 	</array>
+	<!-- Dawn has its own language choice in Settings, even when the iPhone uses only one. -->
+	<key>UIPrefersShowingLanguageSettings</key>
+	<true/>
 </dict>
 </plist>

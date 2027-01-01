@@ -15,7 +15,7 @@ struct HabitsTableView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppSpacing.md) {
-                SectionHeader(title: "\(viewModel.habits.count) Habits")
+                SectionHeader(title: tr("\(viewModel.habits.count) Habits"))
                     .padding(.horizontal)
 
                 AppCard {

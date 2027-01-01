@@ -100,7 +100,7 @@ struct LockScreenView: View {
                 Label("\(done)/\(items.count) habits", systemImage: "checkmark.circle").font(.headline)
                 if let sleep { Label("\(sleep) sleep · \(s.sleep?.score ?? 0)", systemImage: "moon.zzz") }
                 if let sp = s.spending {
-                    Label((Double(fresh ? sp.todayMinor : 0) / 100).formatted(.currency(code: sp.currency).precision(.fractionLength(0))) + " today",
+                    Label(tr("\((Double(fresh ? sp.todayMinor : 0) / 100).formatted(.currency(code: sp.currency).precision(.fractionLength(0)))) today"),
                           systemImage: "dollarsign.circle")
                 }
             }

@@ -55,7 +55,7 @@ struct EventDetailView: View {
             }
             if let p = event.payload(as: WorkoutPayload.self) {
                 Section("Workout") {
-                    LabeledContent("Activity", value: p.activity.capitalized)
+                    LabeledContent("Activity", value: trKnown(p.activity.capitalized))
                     LabeledContent("Duration", value: p.duration.durationText)
                     LabeledContent("Calories", value: "\(Int(p.calories)) kcal")
                 }
@@ -64,11 +64,11 @@ struct EventDetailView: View {
                 Section(p.sender) { Text(p.message) }
             }
 
-            if event.type.kind != .places { WhereaboutsSection(date: event.timestamp, title: EventRow(event: event).title, header: "Where you were") }
+            if event.type.kind != .places { WhereaboutsSection(date: event.timestamp, title: EventRow(event: event).title, header: tr("Where you were")) }
             AroundThenSection(from: event.timestamp, to: event.timestamp, excluding: [event.id])
 
             Section {
-                LabeledContent("Comes from", value: event.isSample ? "Example data" : event.source.displayName)
+                LabeledContent("Comes from", value: event.isSample ? tr("Example data") : event.source.displayName)
             }
         }
         .navigationTitle(event.type.kind.label)
@@ -131,7 +131,7 @@ struct VisitDetailView: View {
                             .foregroundStyle(place.tint.opacity(0.2))
                             .stroke(place.tint, lineWidth: 2)
                     }
-                    Marker(place?.name ?? "You were here", systemImage: place?.icon ?? "mappin", coordinate: visit.point.coordinate)
+                    Marker(place?.name ?? tr("You were here"), systemImage: place?.icon ?? "mappin", coordinate: visit.point.coordinate)
                         .tint(place?.tint ?? .teal)
                 }
                 .frame(height: 220)
@@ -144,7 +144,7 @@ struct VisitDetailView: View {
 
             Section("The stay") {
                 LabeledContent("Arrived", value: visit.arrival.formatted(date: .abbreviated, time: .shortened))
-                LabeledContent("Left", value: store.isOngoing(visit) ? "Still there" : visit.departure.formatted(date: .abbreviated, time: .shortened))
+                LabeledContent("Left", value: store.isOngoing(visit) ? tr("Still there") : visit.departure.formatted(date: .abbreviated, time: .shortened))
                 LabeledContent("Time there", value: visit.duration.durationText)
                 if let address { LabeledContent("Address", value: address) }
             }
@@ -168,9 +168,9 @@ struct VisitDetailView: View {
                 Text("This changes only this visit. To fix the place itself, open it and tap Edit.")
             }
 
-            AroundThenSection(from: visit.arrival, to: visit.departure, title: "During this stay", margin: 300, excludesPlaces: true)
+            AroundThenSection(from: visit.arrival, to: visit.departure, title: tr("During this stay"), margin: 300, excludesPlaces: true)
         }
-        .navigationTitle(place?.name ?? "Visit")
+        .navigationTitle(place?.name ?? tr("Visit"))
         .navigationBarTitleDisplayMode(.inline)
         .task { address = await PlaceNamer.address(visit.point) }
         .sheet(isPresented: $creating) {
@@ -189,7 +189,7 @@ struct AroundThenSection: View {
     let from: Date
     let to: Date
     var excluding: Set<UUID> = []
-    var title = "Around then"
+    var title = tr("Around then")
     var margin: TimeInterval = 2 * 3600
     var excludesPlaces = false
 

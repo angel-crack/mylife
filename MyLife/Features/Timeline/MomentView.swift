@@ -40,7 +40,7 @@ struct MomentView: View {
                     }
                     if let visit = moment.visit {
                         Map(initialPosition: .region(MKCoordinateRegion(center: visit.point.coordinate, latitudinalMeters: 600, longitudinalMeters: 600)), interactionModes: []) {
-                            Marker(mobility.placeByVisit[visit.id]?.name ?? "Here", coordinate: visit.point.coordinate).tint(EventKind.places.color)
+                            Marker(mobility.placeByVisit[visit.id]?.name ?? tr("Here"), coordinate: visit.point.coordinate).tint(EventKind.places.color)
                         }
                         .frame(height: 140)
                         .listRowInsets(EdgeInsets())
@@ -126,7 +126,7 @@ struct WhereaboutsSection: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(moment.title)
-                        Text(moment.isKnown ? moment.detail : "See the rest of that day").font(AppTypography.caption).foregroundStyle(AppColors.secondaryText)
+                        Text(moment.isKnown ? moment.detail : tr("See the rest of that day")).font(AppTypography.caption).foregroundStyle(AppColors.secondaryText)
                     }
                 } icon: {
                     Image(systemName: moment.symbol).foregroundStyle(moment.isKnown ? EventKind.places.color : .secondary)

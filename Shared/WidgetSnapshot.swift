@@ -50,13 +50,13 @@ nonisolated struct WidgetSnapshot: Codable, Hashable {
         }
 
         var caption: String {
-            if isAutomatic && tap == "toggle" { return isDone ? "Done" : "Auto" }
+            if isAutomatic && tap == "toggle" { return isDone ? tr("Done") : tr("Auto") }
             switch tap {
             case "increment": return "\(Int(value))/\(Int(target))"
             case "complete":
                 let f: (Double) -> String = { $0.formatted(.number.precision(.fractionLength(0...1))) }
                 return "\(f(value))/\(f(target))\(unit.map { " \($0)" } ?? "")"
-            default: return isDone ? "Done" : "Tap"
+            default: return isDone ? tr("Done") : tr("Tap")
             }
         }
     }
@@ -86,6 +86,9 @@ nonisolated struct WidgetSnapshot: Codable, Hashable {
     var sleep: Sleep?
     var activity: Activity?
     var spending: Spending?
+
+    /// The iPhone's language for Dawn, so the watch can follow it.
+    var language: String?
 
     static let empty = WidgetSnapshot(updatedAt: .distantPast, day: .distantPast, habits: [], sleep: nil, activity: nil, spending: nil)
 

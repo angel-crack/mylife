@@ -33,7 +33,7 @@ struct HabitDetailView: View {
             }
         }
         .background(AppColors.groupedBackground)
-        .navigationTitle(habit?.name ?? "Habit")
+        .navigationTitle(habit?.name ?? tr("Habit"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

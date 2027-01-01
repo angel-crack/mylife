@@ -50,15 +50,15 @@ struct EventRow: View {
 
     var title: String {
         switch event.type {
-        case .arrivedAtPlace: placeName.map { "Arrived at \($0)" } ?? "Arrived"
-        case .leftPlace: placeName.map { "Left \($0)" } ?? "Left a place"
-        case .expenseDetected: event.payload(as: ExpensePayload.self)?.merchant ?? "Expense"
+        case .arrivedAtPlace: placeName.map { tr("Arrived at \($0)") } ?? tr("Arrived")
+        case .leftPlace: placeName.map { tr("Left \($0)") } ?? tr("Left a place")
+        case .expenseDetected: event.payload(as: ExpensePayload.self)?.merchant ?? tr("Expense")
         case .workoutStarted, .workoutEnded:
-            event.payload(as: WorkoutPayload.self).map { "\($0.activity.capitalized) \(event.type == .workoutStarted ? "started" : "ended")" } ?? event.type.displayName
-        case .tripStarted: "Started driving"
-        case .tripEnded: "Stopped driving"
-        case .sleepStarted: "Fell asleep"
-        case .sleepEnded: "Woke up"
+            event.payload(as: WorkoutPayload.self).map { event.type == .workoutStarted ? tr("\(trKnown($0.activity.capitalized)) started") : tr("\(trKnown($0.activity.capitalized)) ended") } ?? event.type.displayName
+        case .tripStarted: tr("Started driving")
+        case .tripEnded: tr("Stopped driving")
+        case .sleepStarted: tr("Fell asleep")
+        case .sleepEnded: tr("Woke up")
         default: event.type.displayName
         }
     }
@@ -76,7 +76,7 @@ struct EventRow: View {
             }
         default: break
         }
-        return event.type.kind.label + (event.isSample ? " · sample" : "")
+        return event.type.kind.label + (event.isSample ? tr(" · sample") : "")
     }
 
     private var trailing: String? {

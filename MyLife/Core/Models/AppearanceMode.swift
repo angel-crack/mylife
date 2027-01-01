@@ -14,9 +14,9 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .system: return "System"
-        case .light: return "Light"
-        case .dark: return "Dark"
+        case .system: return tr("System")
+        case .light: return String(localized: "appearance.light", defaultValue: "Light", comment: "Light mode")
+        case .dark: return String(localized: "appearance.dark", defaultValue: "Dark", comment: "Dark mode")
         }
     }
 

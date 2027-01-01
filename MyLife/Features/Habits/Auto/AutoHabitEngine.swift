@@ -45,14 +45,14 @@ final class AutoHabitEngine {
 
     /// Why a template can't fill itself right now, or nil when it can.
     func unavailableReason(_ template: AutoHabitTemplate) -> String? {
-        if template.comingSoon { return "Coming soon" }
+        if template.comingSoon { return tr("Coming soon") }
         switch template.source {
-        case .appleHealth: return health.isConnected ? nil : "Connect Apple Health in the Health tab"
-        case .money: return AuthService.shared.state == .signedIn ? nil : "Sign in under Money"
-        case .drives: return LocationTracker.shared.isEnabled ? nil : "Turn on Drives & places in Timeline"
+        case .appleHealth: return health.isConnected ? nil : tr("Connect Apple Health in the Health tab")
+        case .money: return AuthService.shared.state == .signedIn ? nil : tr("Sign in under Money")
+        case .drives: return LocationTracker.shared.isEnabled ? nil : tr("Turn on Drives & places in Timeline")
         case .negentropix:
-            guard template.id == "negentropix.reading" else { return "Coming soon" }
-            return AuthService.shared.state == .signedIn ? nil : "Sign in under Money"
+            guard template.id == "negentropix.reading" else { return tr("Coming soon") }
+            return AuthService.shared.state == .signedIn ? nil : tr("Sign in under Money")
         }
     }
 

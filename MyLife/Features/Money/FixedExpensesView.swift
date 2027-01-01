@@ -142,12 +142,12 @@ struct FixedExpensesView: View {
     }
 
     private func statusText(_ item: MoneyStore.FixedStatus) -> String {
-        if item.isOver { return "Over budget by \(MoneyStore.format(item.overBy, currency: "COP"))" }
-        if item.isComplete { return "Complete · \(item.payments.count) payment\(item.payments.count == 1 ? "" : "s")" }
+        if item.isOver { return tr("Over budget by \(MoneyStore.format(item.overBy, currency: "COP"))") }
+        if item.isComplete { return tr("Complete · \(item.payments.count) payment\(item.payments.count == 1 ? "" : "s")") }
         var parts: [String] = []
-        parts.append("\(MoneyStore.format(item.remaining, currency: "COP")) left")
-        if !item.payments.isEmpty { parts.append("\(item.payments.count) payment\(item.payments.count == 1 ? "" : "s")") }
-        if item.payments.isEmpty, let day = item.expense.dueDay { parts.append("due around day \(day)") }
+        parts.append(tr("\(MoneyStore.format(item.remaining, currency: "COP")) left"))
+        if !item.payments.isEmpty { parts.append(tr("\(item.payments.count) payment\(item.payments.count == 1 ? "" : "s")")) }
+        if item.payments.isEmpty, let day = item.expense.dueDay { parts.append(tr("due around day \(day)")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -225,7 +225,7 @@ struct FixedExpenseEditor: View {
                 NavigationLink {
                     CategoryPickerView(selectedId: categoryId) { categoryId = $0?.id }
                 } label: {
-                    LabeledContent("Category", value: store.category(id: categoryId)?.name ?? "None")
+                    LabeledContent("Category", value: store.category(id: categoryId)?.name ?? tr("None"))
                 }
             }
             Section {

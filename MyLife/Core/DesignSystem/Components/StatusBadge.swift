@@ -17,12 +17,12 @@ enum StatusBadgeStyle {
 
     var label: String {
         switch self {
-        case .completed: return "Completed"
-        case .pending: return "Pending"
-        case .detected: return "Detected"
-        case .synced: return "Synced"
-        case .warning: return "Warning"
-        case .error: return "Error"
+        case .completed: return tr("Completed")
+        case .pending: return tr("Pending")
+        case .detected: return tr("Detected")
+        case .synced: return tr("Synced")
+        case .warning: return tr("Warning")
+        case .error: return tr("Error")
         }
     }
 

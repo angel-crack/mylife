@@ -72,12 +72,12 @@ struct MoneyPeriodBar: View {
         guard let p = period.budgetPeriod else {
             let (from, to) = period.bounds()
             let last = Calendar.current.date(byAdding: .day, value: -1, to: to)!
-            return from.map { "\($0.formatted(.dateTime.day().month(.abbreviated))) – \(last.formatted(.dateTime.day().month(.abbreviated)))" } ?? "Everything"
+            return from.map { "\($0.formatted(.dateTime.day().month(.abbreviated))) – \(last.formatted(.dateTime.day().month(.abbreviated)))" } ?? tr("Everything")
         }
         let now = Date()
         if now >= p.start && now < p.end {
             let left = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: now), to: p.end).day ?? 0
-            return "\(p.rangeText()) · \(left) day\(left == 1 ? "" : "s") left"
+            return tr("\(p.rangeText()) · \(left) day\(left == 1 ? "" : "s") left")
         }
         return p.rangeText()
     }

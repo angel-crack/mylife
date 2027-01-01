@@ -142,7 +142,7 @@ struct HabitQuickInputSheet: View {
                     .frame(minWidth: 110)
                 stepButton("plus", habit) { set(habit, habit.todayValue + 1) }
             }
-            Text(habit.unit ?? "").font(AppTypography.caption).foregroundStyle(AppColors.secondaryText)
+            Text(trKnown(habit.unit ?? "")).font(AppTypography.caption).foregroundStyle(AppColors.secondaryText)
 
         case .complete:
             HStack {
@@ -152,7 +152,7 @@ struct HabitQuickInputSheet: View {
                     .font(.system(.title, design: .rounded).weight(.bold).monospacedDigit())
                     .multilineTextAlignment(.trailing)
                     .onSubmit { commit(habit) }
-                Text("/ \(habit.target.formatted()) \(habit.unit ?? "")")
+                Text("/ \(habit.target.formatted()) \(trKnown(habit.unit ?? ""))")
                     .font(AppTypography.headline)
                     .foregroundStyle(AppColors.secondaryText)
             }
@@ -182,7 +182,7 @@ struct HabitQuickInputSheet: View {
 
     private func quickChips(_ habit: Habit) -> [Chip] {
         if habit.isTimeBased {
-            return [5, 10, 15, 30].map { m in Chip(label: "+\(m) \(habit.unit ?? "")") { $0 + Double(m) } }
+            return [5, 10, 15, 30].map { m in Chip(label: "+\(m) \(trKnown(habit.unit ?? ""))") { $0 + Double(m) } }
         }
         return [0.25, 0.5, 0.75].map { share in
             Chip(label: "\(Int(share * 100))%") { _ in (habit.target * share).rounded() }
@@ -201,10 +201,10 @@ struct HabitQuickInputSheet: View {
     }
 
     private func statusText(_ habit: Habit) -> String {
-        if habit.isCompletedToday { return "Done today" }
+        if habit.isCompletedToday { return tr("Done today") }
         switch habit.tapBehavior {
-        case .toggle: return "Not done yet today"
-        default: return "\(habit.todayValue.formatted()) of \(habit.target.formatted()) \(habit.unit ?? "") today"
+        case .toggle: return tr("Not done yet today")
+        default: return tr("\(habit.todayValue.formatted()) of \(habit.target.formatted()) \(trKnown(habit.unit ?? "")) today")
         }
     }
 

@@ -21,7 +21,7 @@ struct WalletDetailView: View {
         if let wallet = store.wallet(id: walletId) {
             content(wallet)
         } else {
-            EmptyStateView(symbolName: "wallet.bifold", title: "Wallet not found", message: "It may have been deleted.")
+            EmptyStateView(symbolName: "wallet.bifold", title: tr("Wallet not found"), message: tr("It may have been deleted."))
         }
     }
 
@@ -33,7 +33,10 @@ struct WalletDetailView: View {
         return List {
             Section { balanceHeader(wallet, state) }
 
-            if wallet.isCredit { creditSection(wallet, state) }
+            if wallet.isCredit {
+                nextPaymentSection(wallet)
+                creditSection(wallet, state)
+            }
 
             historySection(wallet)
 
@@ -82,11 +85,11 @@ struct WalletDetailView: View {
     private func transferLabel(_ t: RemoteTransaction, in wallet: Wallet) -> String? {
         guard let other = t.transferWalletId else { return nil }
         if other == wallet.id {
-            let from = store.wallet(id: store.walletId(for: t))?.name ?? "another wallet"
-            return t.isOutgoing ? "From \(from)" : "To \(from)"
+            let from = store.wallet(id: store.walletId(for: t))?.name ?? tr("another wallet")
+            return t.isOutgoing ? tr("From \(from)") : tr("To \(from)")
         }
-        let to = store.wallet(id: other)?.name ?? "another wallet"
-        return t.isOutgoing ? "To \(to)" : "From \(to)"
+        let to = store.wallet(id: other)?.name ?? tr("another wallet")
+        return t.isOutgoing ? tr("To \(to)") : tr("From \(to)")
     }
 
     // MARK: Balance
@@ -130,6 +133,58 @@ struct WalletDetailView: View {
     // MARK: Credit card
 
     @ViewBuilder
+    private func nextPaymentSection(_ wallet: Wallet) -> some View {
+        if let due = store.cardDue(for: wallet) {
+            Section {
+                LabeledContent("Statement", value: cop(minor: due.amountMinor))
+                if due.paidMinor > 0 { LabeledContent("Already paid", value: cop(minor: due.paidMinor)) }
+                if due.leftMinor == 0 {
+                    Label("Paid in full", systemImage: "checkmark.circle.fill").foregroundStyle(AppColors.positive)
+                } else if let by = due.by {
+                    LabeledContent("Pay by") { dueText(by) }
+                }
+            } header: {
+                Text("To pay now")
+            }
+        }
+        if let e = store.cardEstimate(for: wallet) {
+            Section {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(e.low == e.high ? cop(minor: e.low) : "\(cop(minor: e.low)) – \(cop(minor: e.high))")
+                        .font(.system(.title2, design: .rounded).weight(.bold).monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    if let by = store.nextCardDue(for: wallet) {
+                        Text("To pay around \(by.formatted(.dateTime.day().month(.wide)))")
+                            .font(AppTypography.caption)
+                            .foregroundStyle(AppColors.secondaryText)
+                    }
+                }
+                LabeledContent("Bought since the cutoff", value: cop(minor: e.purchases))
+                if e.installments > 0 { LabeledContent("Installments", value: cop(minor: e.installments)) }
+                if let rate = wallet.interestRate {
+                    LabeledContent("Interest (\(rate.formatted(.number.precision(.fractionLength(0...2))))% a year)", value: cop(minor: e.interest))
+                }
+                if e.fees > 0 { LabeledContent("Monthly fees", value: cop(minor: e.fees)) }
+                LabeledContent("Already certain") { Text(cop(minor: e.committed)).fontWeight(.semibold) }
+                LabeledContent("Until the next cutoff", value: e.restLow == e.restHigh ? "+\(cop(minor: e.restLow))" : "+\(cop(minor: e.restLow)) – \(cop(minor: e.restHigh))")
+                if wallet.interestRate == nil || wallet.statement == nil {
+                    Button("Add the interest and last statement") { editing = true }
+                }
+            } header: {
+                Text("Next payment (estimate)")
+            } footer: {
+                Text("What's left of the cycle goes by how much you buy a day with this card, in this cycle and the last one. It assumes you pay the current statement on time and buy in one installment.")
+            }
+        }
+    }
+
+    private func dueText(_ due: Date) -> some View {
+        Text(due.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+            .foregroundStyle(due < Date() ? AppColors.secondaryText : Calendar.current.dateComponents([.day], from: Date(), to: due).day ?? 99 <= 3 ? AppColors.warning : AppColors.primaryText)
+    }
+
+    @ViewBuilder
     private func creditSection(_ wallet: Wallet, _ state: WalletLedger.State?) -> some View {
         Section {
             if let limit = wallet.creditLimitMinor {
@@ -138,7 +193,7 @@ struct WalletDetailView: View {
                     let used = max(limit - state.currentMinor, 0)
                     LabeledContent("Used", value: cop(minor: used))
                     ProgressView(value: Double(min(used, limit)), total: Double(limit)) {
-                        Text("\(Int((Double(used) / Double(limit) * 100).rounded()))% of the limit")
+                        Text(tr("\(Int((Double(used) / Double(limit) * 100).rounded()))% of the limit"))
                             .font(AppTypography.caption)
                     }
                     .tint(usageTint(Double(used) / Double(limit)))
@@ -155,11 +210,9 @@ struct WalletDetailView: View {
                 LabeledContent("Spent this cycle", value: cop(store.cardSpending(wallet, from: cycle.lastCutoff, to: Date().addingTimeInterval(1))))
                 LabeledContent("Last statement (to \(lastEnd.formatted(.dateTime.day().month(.abbreviated))))",
                                value: cop(store.cardSpending(wallet, from: previousStart, to: cycle.lastCutoff)))
-                if let due = cycle.due {
-                    LabeledContent("Pay by") {
-                        Text(due.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
-                            .foregroundStyle(due < Date() ? AppColors.secondaryText : Calendar.current.dateComponents([.day], from: Date(), to: due).day ?? 99 <= 3 ? AppColors.warning : AppColors.primaryText)
-                    }
+                // With the statement saved, "To pay now" already says it.
+                if store.cardDue(for: wallet) == nil, let due = cycle.due {
+                    LabeledContent("Pay by") { dueText(due) }
                 }
             }
         } header: {
@@ -238,8 +291,8 @@ struct CheckInView: View {
     @FocusState private var focused: Bool
 
     static func meaning(of difference: Decimal, credit: Bool) -> String {
-        if credit { return difference < 0 ? "Interest & fees" : "Unrecorded payment or refund" }
-        return difference < 0 ? "Unrecorded spending" : "Unrecorded money in"
+        if credit { return difference < 0 ? "Interest & fees" : tr("Unrecorded payment or refund") }
+        return difference < 0 ? tr("Unrecorded spending") : tr("Unrecorded money in")
     }
 
     var body: some View {
@@ -263,7 +316,7 @@ struct CheckInView: View {
                     if let entered {
                         let diff = Decimal(entered - expected) / 100
                         LabeledContent("Difference") {
-                            Text(diff == 0 ? "None" : (diff > 0 ? "+" : "−") + cop(abs(diff)))
+                            Text(diff == 0 ? tr("None") : (diff > 0 ? "+" : "−") + cop(abs(diff)))
                                 .foregroundStyle(diff < 0 ? AppColors.negative : diff > 0 ? AppColors.positive : AppColors.secondaryText)
                                 .monospacedDigit()
                         }

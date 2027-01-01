@@ -67,7 +67,7 @@ final class TodayViewModel: HabitProgressStore {
             eventErrorMessage = nil
         } catch {
             events = []
-            eventErrorMessage = "Unable to load activity: \(error.localizedDescription)"
+            eventErrorMessage = tr("Unable to load activity: \(error.localizedDescription)")
         }
     }
 }

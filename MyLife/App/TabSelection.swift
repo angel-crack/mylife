@@ -15,7 +15,7 @@ enum AppTab: String, Hashable, CaseIterable {
     case health
     case habits
 
-    var label: String { rawValue.capitalized }
+    var label: String { trKnown(rawValue.capitalized) }
 }
 
 @Observable

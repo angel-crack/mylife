@@ -1,0 +1,17 @@
+{
+  "sourceLanguage" : "en",
+  "version" : "1.0",
+  "strings" : {
+    "Report a transaction in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reportar un movimiento en ${applicationName}"
+          }
+        }
+      }
+    }
+  }
+}

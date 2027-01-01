@@ -132,8 +132,8 @@ struct TimelineEventsView: View {
 
     private func dayTitle(_ day: Date) -> String {
         let cal = Calendar.current
-        if cal.isDateInToday(day) { return "Today" }
-        if cal.isDateInYesterday(day) { return "Yesterday" }
+        if cal.isDateInToday(day) { return tr("Today") }
+        if cal.isDateInYesterday(day) { return tr("Yesterday") }
         return day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
     }
 }

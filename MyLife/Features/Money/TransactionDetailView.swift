@@ -32,7 +32,7 @@ struct TransactionDetailView: View {
         if let t = store.transaction(id: transactionId) {
             content(t)
         } else {
-            EmptyStateView(symbolName: "questionmark.circle", title: "Not found", message: "This transaction is no longer here.")
+            EmptyStateView(symbolName: "questionmark.circle", title: tr("Not found"), message: tr("This transaction is no longer here."))
         }
     }
 
@@ -45,7 +45,7 @@ struct TransactionDetailView: View {
                     } else {
                         CategoryBadge(icon: t.isMissingAmount ? "exclamationmark" : "circle.dashed", tint: t.isMissingAmount ? AppColors.warning : .gray, size: 52)
                     }
-                    Text(t.amountText ?? "No amount")
+                    Text(t.amountText ?? tr("No amount"))
                         .font(.system(.largeTitle, design: .rounded).weight(.bold).monospacedDigit())
                         .foregroundStyle(t.isMissingAmount ? AppColors.warning : (t.isOutgoing ? AppColors.primaryText : AppColors.positive))
                         .strikethrough(t.excluded)
@@ -87,7 +87,7 @@ struct TransactionDetailView: View {
                 } header: {
                     Text("Cash entry")
                 } footer: {
-                    Text("Leave the amount empty to keep \(t.amountText ?? "it").")
+                    Text("Leave the amount empty to keep \(t.amountText ?? tr("the current one")).")
                 }
             } else if t.isMissingAmount {
                 Section {
@@ -186,7 +186,7 @@ struct TransactionDetailView: View {
 
             Section {
                 if !t.isManual {
-                    TextField("Name (shown instead of \(t.merchant ?? "the merchant"))", text: $alias)
+                    TextField("Name (shown instead of \(t.merchant ?? tr("the merchant")))", text: $alias)
                         .focused($focused, equals: .alias)
                         .submitLabel(.done)
                         .onSubmit { Task { await saveText(t) } }
@@ -283,7 +283,7 @@ struct TransactionDetailView: View {
 
             ForEach(linked.shares) { d in
                 NavigationLink { DebtDetailView(debtId: d.id) } label: {
-                    Label("\(store.person(id: d.personId)?.name ?? "Someone") \(d.direction == .owedToMe ? "owes you" : "is owed") \(cop(d.remaining))\(d.settled ? " · settled" : "")",
+                    Label(debtText(d),
                           systemImage: "person.2")
                 }
             }
@@ -330,12 +330,17 @@ struct TransactionDetailView: View {
                 Text(t.body)
                     .font(AppTypography.subheadline)
                     .textSelection(.enabled)
-                detailRow("From", t.sender ?? t.source.uppercased())
-                if let institution = t.institution { detailRow("Bank", institution) }
-                if let last4 = t.instrumentLast4 { detailRow(t.instrumentType == "account" ? "Account" : "Card", "•••\(last4.suffix(4))") }
-                if let counterparty = t.counterpartyAccount { detailRow("To", counterparty) }
+                detailRow(tr("From"), t.sender ?? t.source.uppercased())
+                if let institution = t.institution { detailRow(tr("Bank"), institution) }
+                if let last4 = t.instrumentLast4 { detailRow(t.instrumentType == "account" ? tr("Account") : tr("Card"), "•••\(last4.suffix(4))") }
+                if let counterparty = t.counterpartyAccount { detailRow(tr("To"), counterparty) }
                 detailRow("Received", t.receivedAt.formatted(date: .abbreviated, time: .shortened))
             }
+    }
+
+    private func debtText(_ d: Debt) -> String {
+        let name = store.person(id: d.personId)?.name ?? tr("Someone")
+        return (d.direction == .owedToMe ? tr("\(name) owes you \(cop(d.remaining))") : tr("You owe \(name) \(cop(d.remaining))")) + (d.settled ? tr(" · settled") : "")
     }
 
     private func detailRow(_ label: String, _ value: String) -> some View {

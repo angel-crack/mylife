@@ -31,7 +31,7 @@ final class TimelineViewModel {
             errorMessage = nil
         } catch {
             events = []
-            errorMessage = "Unable to load activity: \(error.localizedDescription)"
+            errorMessage = tr("Unable to load activity: \(error.localizedDescription)")
         }
     }
 }

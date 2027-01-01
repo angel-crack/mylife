@@ -10,6 +10,7 @@ struct MoneyView: View {
     @Environment(MoneyStore.self) private var store
     @State private var tab: Tab = .plan
     @State private var addingCash = false
+    @State private var chatting = false
     @State private var movementsFilter = MoneyFilter()
     @State private var categoryFilter = MoneyFilter(newestFirst: false)  // chronological inside each category
     /// The master period, shared by all tabs (budget period by default).
@@ -45,9 +46,9 @@ struct MoneyView: View {
                 } else {
                     EmptyStateView(
                         symbolName: "person.crop.circle.badge.checkmark",
-                        title: "Sign in to see your money",
-                        message: auth.lastError ?? "Transactions reported from your bank notifications appear here.",
-                        actionTitle: auth.state == .signingIn ? nil : "Sign In",
+                        title: tr("Sign in to see your money"),
+                        message: auth.lastError ?? tr("Transactions reported from your bank notifications appear here."),
+                        actionTitle: auth.state == .signingIn ? nil : tr("Sign In"),
                         action: { Task { await auth.signIn() } }
                     )
                 }
@@ -56,6 +57,10 @@ struct MoneyView: View {
             .background(AppColors.groupedBackground)
             .toolbar {
                 if auth.state == .signedIn {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { chatting = true } label: { Image(systemName: "sparkles") }
+                            .accessibilityLabel("Ask about your money")
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { addingCash = true } label: { Image(systemName: "plus") }
                             .accessibilityLabel("New Cash Entry")
@@ -96,6 +101,9 @@ struct MoneyView: View {
         .sheet(isPresented: $addingCash) {
             NavigationStack { ManualEntryView() }.environment(store)
         }
+        .sheet(isPresented: $chatting) {
+            NavigationStack { ChatView() }.environment(store)
+        }
         .task(id: auth.state) {
             if auth.state == .signedIn {
                 await store.load()
@@ -108,6 +116,10 @@ struct MoneyView: View {
         .onChange(of: period, initial: true) { _, new in
             movementsFilter.period = new
             categoryFilter.period = new
+        }
+        .onChange(of: movementsFilter.period) { _, new in
+            // The "needs review" hint can jump to another period: the bar on top follows it.
+            period = new
         }
         .onChange(of: store.settings) { _, _ in
             // Cuts or start day changed: show the period that now covers the one on screen.

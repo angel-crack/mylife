@@ -104,7 +104,7 @@ struct BulkEditView: View {
             NavigationStack {
                 CategoryPickerView(selectedId: nil) { picked in
                     let category: TransactionEdit.Category = if let picked { .set(picked.id) } else { .clear }
-                    Task { await apply(category: category, excluded: nil, label: picked?.name ?? "Uncategorized") }
+                    Task { await apply(category: category, excluded: nil, label: picked?.name ?? tr("Uncategorized")) }
                 }
             }
         }
@@ -140,10 +140,10 @@ struct BulkEditView: View {
                 .disabled(selected.isEmpty)
 
                 Menu {
-                    Button { Task { await apply(category: nil, excluded: true, label: "Excluded") } } label: {
+                    Button { Task { await apply(category: nil, excluded: true, label: tr("Excluded")) } } label: {
                         Label("Exclude from Totals", systemImage: "eye.slash")
                     }
-                    Button { Task { await apply(category: nil, excluded: false, label: "Included") } } label: {
+                    Button { Task { await apply(category: nil, excluded: false, label: tr("Included")) } } label: {
                         Label("Include in Totals", systemImage: "eye")
                     }
                     .disabled(selected.isEmpty)
@@ -180,7 +180,7 @@ struct BulkEditView: View {
     private func apply(category: TransactionEdit.Category?, excluded: Bool?, label: String) async {
         let ids = Array(selected)
         guard !ids.isEmpty, let updated = await store.bulkUpdate(ids: ids, category: category, excluded: excluded) else { return }
-        message = "\(label): \(updated) transaction\(updated == 1 ? "" : "s")"
+        message = tr("\(label): \(updated) transaction\(updated == 1 ? "" : "s")")
         selected = []
         await runSearch()
         try? await Task.sleep(for: .seconds(3))
@@ -213,9 +213,9 @@ private struct ResultRow: View {
 
     private var detail: String {
         var parts = [transaction.date.formatted(.dateTime.day().month(.abbreviated).hour().minute())]
-        parts.append(category?.name ?? "Uncategorized")
+        parts.append(category?.name ?? tr("Uncategorized"))
         if let institution = transaction.institution { parts.append(institution) }
-        if transaction.excluded { parts.append("excluded") }
+        if transaction.excluded { parts.append(tr("excluded")) }
         return parts.joined(separator: " · ")
     }
 }

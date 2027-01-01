@@ -72,7 +72,7 @@ struct PlaceEditorView: View {
                         .listRowInsets(EdgeInsets())
                     HStack {
                         Image(systemName: "mappin.and.ellipse").foregroundStyle(color.color)
-                        Text(address ?? "Drag the map to place the pin")
+                        Text(address ?? tr("Drag the map to place the pin"))
                             .font(AppTypography.caption)
                             .foregroundStyle(AppColors.secondaryText)
                             .lineLimit(2)

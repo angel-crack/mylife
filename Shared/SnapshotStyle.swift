@@ -63,12 +63,12 @@ extension WidgetSnapshot {
     nonisolated static let preview = WidgetSnapshot(
         updatedAt: Date(), day: Calendar.current.startOfDay(for: Date()),
         habits: [
-            .init(id: UUID(), name: "Water", iconKind: "symbol", iconValue: "drop.fill", color: "blue", value: 5, target: 8, unit: "glasses", tap: "increment", isAutomatic: false),
-            .init(id: UUID(), name: "Read", iconKind: "symbol", iconValue: "book.fill", color: "amber", value: 30, target: 30, unit: "min", tap: "complete", isAutomatic: true),
-            .init(id: UUID(), name: "Meditate", iconKind: "emoji", iconValue: "🧘", color: "purple", value: 0, target: 1, unit: nil, tap: "toggle", isAutomatic: false),
-            .init(id: UUID(), name: "Sleep 8h", iconKind: "symbol", iconValue: "bed.double.fill", color: "teal", value: 1, target: 1, unit: nil, tap: "toggle", isAutomatic: true),
+            .init(id: UUID(), name: tr("Water"), iconKind: "symbol", iconValue: "drop.fill", color: "blue", value: 5, target: 8, unit: "glasses", tap: "increment", isAutomatic: false),
+            .init(id: UUID(), name: tr("Read"), iconKind: "symbol", iconValue: "book.fill", color: "amber", value: 30, target: 30, unit: "min", tap: "complete", isAutomatic: true),
+            .init(id: UUID(), name: tr("Meditate"), iconKind: "emoji", iconValue: "🧘", color: "purple", value: 0, target: 1, unit: nil, tap: "toggle", isAutomatic: false),
+            .init(id: UUID(), name: tr("Sleep 8h"), iconKind: "symbol", iconValue: "bed.double.fill", color: "teal", value: 1, target: 1, unit: nil, tap: "toggle", isAutomatic: true),
         ],
-        sleep: .init(asleepMinutes: 452, score: 84, label: "Good"),
+        sleep: .init(asleepMinutes: 452, score: 84, label: tr("Good")),
         activity: .init(steps: 6_420, activeKcal: 380),
         spending: .init(todayMinor: 4_590_000, todayCount: 3, monthMinor: 128_000_000, currency: "COP")
     )

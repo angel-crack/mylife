@@ -65,15 +65,15 @@ struct ReportTransactionIntent: AppIntent {
             // Server unreachable or signed out: keep it on the phone, send it later.
             pending.enqueue(body: text, source: source, sender: sender, receivedAt: receivedAt, error: error)
             let note = error is AuthError
-                ? "Saved on this iPhone. Open Dawn and sign in to send it."
-                : "Dawn's server didn't answer. Saved on this iPhone; it will be sent automatically."
+                ? tr("Saved on this iPhone. Open Dawn and sign in to send it.")
+                : tr("Dawn's server didn't answer. Saved on this iPhone; it will be sent automatically.")
             return .result(value: note, dialog: IntentDialog(stringLiteral: note))
         }
     }
 
     enum ReportError: LocalizedError {
         case empty
-        var errorDescription: String? { "The message was empty." }
+        var errorDescription: String? { tr("The message was empty.") }
     }
 }
 

@@ -11,7 +11,7 @@ import SwiftUI
 
 /// Dawn's page in the iPhone's Settings, for permissions.
 private struct SystemSettingsLink: View {
-    var title = "Open iPhone Settings"
+    var title = tr("Open iPhone Settings")
     var body: some View {
         if let url = URL(string: UIApplication.openSettingsURLString) { Link(title, destination: url) }
     }
@@ -139,6 +139,21 @@ struct GeneralSettings: View {
                 Text("Appearance")
             }
             Section {
+                // iOS keeps the language of each app: this opens Dawn's page there.
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    Link(destination: url) {
+                        HStack {
+                            Text("Language").foregroundStyle(AppColors.primaryText)
+                            Spacer()
+                            Text(verbatim: AppLanguage.current == "es" ? "Español" : "English").foregroundStyle(AppColors.secondaryText)
+                            Image(systemName: "arrow.up.forward").font(.footnote).foregroundStyle(AppColors.secondaryText).accessibilityHidden(true)
+                        }
+                    }
+                }
+            } footer: {
+                Text("Opens Dawn in the iPhone's Settings: tap Language and choose. Widgets and the Apple Watch follow it.")
+            }
+            Section {
                 Picker("Opens on", selection: $opensOn) {
                     ForEach(AppTab.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
                 }
@@ -146,7 +161,7 @@ struct GeneralSettings: View {
                 Text("The first tab when Dawn starts from scratch.")
             }
         }
-        .navigationTitle("Appearance & Start")
+        .navigationTitle("Language & Appearance")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -192,7 +207,7 @@ struct NotificationSettings: View {
                         if on { Task { await alerts.turnOn(); alerts.markSeen(store) } } else { alerts.turnOff() }
                     }
                 ))
-                if alerts.isBlocked { SystemSettingsLink(title: "Allow notifications in iPhone Settings") }
+                if alerts.isBlocked { SystemSettingsLink(title: tr("Allow notifications in iPhone Settings")) }
             } footer: {
                 Text("When a bank message arrives, Dawn checks your plan and tells you if something changed. Each thing is said once.")
             }
@@ -257,9 +272,9 @@ struct WidgetSettings: View {
 extension TimelineFilter {
     static func label(days: Int) -> String {
         switch days {
-        case 1: "Today"
-        case 0: "All time"
-        default: "Last \(days) days"
+        case 1: tr("Today")
+        case 0: tr("All time")
+        default: tr("Last \(days) days")
         }
     }
 }
@@ -302,8 +317,8 @@ struct PlacesSettings: View {
             Section {
                 Toggle("Record drives and places", isOn: $isOn)
                 if isOn {
-                    permission("Location", tracker.hasAlways ? "Always" : "Not always", ok: tracker.hasAlways)
-                    if tracker.motionAvailable { permission("Motion & Fitness", tracker.motionAuthorized ? "Allowed" : "Not allowed", ok: tracker.motionAuthorized) }
+                    permission(tr("Location"), tracker.hasAlways ? tr("Always") : tr("Not always"), ok: tracker.hasAlways)
+                    if tracker.motionAvailable { permission(tr("Motion & Fitness"), tracker.motionAuthorized ? tr("Allowed") : tr("Not allowed"), ok: tracker.motionAuthorized) }
                     if !tracker.hasAlways || (tracker.motionAvailable && !tracker.motionAuthorized) { SystemSettingsLink() }
                 }
             } footer: {
@@ -328,7 +343,7 @@ struct PlacesSettings: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(p.name)
-                                Text(p.isRemoved == true ? "Removed" : "Merged into \(store.places.first { $0.id == p.mergedInto }?.name ?? "another place")")
+                                Text(p.isRemoved == true ? "Removed" : "Merged into \(store.places.first { $0.id == p.mergedInto }?.name ?? tr("another place"))")
                                     .font(AppTypography.caption)
                                     .foregroundStyle(AppColors.secondaryText)
                             }
@@ -443,10 +458,10 @@ struct DataSettings: View {
         let all = (try? events?.fetchEvents()) ?? []
         samples = all.filter(\.isSample).count
         counts = [
-            ("Timeline events", all.count - samples),
-            ("Visits", (try? context.fetchCount(FetchDescriptor<PersistedVisit>())) ?? 0),
+            (tr("Timeline events"), all.count - samples),
+            (tr("Visits"), (try? context.fetchCount(FetchDescriptor<PersistedVisit>())) ?? 0),
             ("Places", ((try? context.fetch(FetchDescriptor<PersistedPlace>())) ?? []).filter(\.isVisible).count),
-            ("Drives", (try? context.fetchCount(FetchDescriptor<PersistedDrive>())) ?? 0),
+            (tr("Drives"), (try? context.fetchCount(FetchDescriptor<PersistedDrive>())) ?? 0),
         ]
     }
 
@@ -495,16 +510,16 @@ struct AboutSettings: View {
             Section {
                 LabeledContent("Version", value: Self.version)
                 switch server {
-                case .checking: LabeledContent("Server", value: "Checking…")
-                case .up: StatusRow(title: "Server", value: "Working", ok: true)
-                case .down: StatusRow(title: "Server", value: "No answer", ok: false)
+                case .checking: LabeledContent("Server", value: tr("Checking…"))
+                case .up: StatusRow(title: tr("Server"), value: tr("Working"), ok: true)
+                case .down: StatusRow(title: tr("Server"), value: tr("No answer"), ok: false)
                 }
             }
             Section("Where your things are") {
-                LabeledContent("Places and drives", value: "This iPhone")
+                LabeledContent("Places and drives", value: tr("This iPhone"))
                 LabeledContent("Sleep and activity", value: "Apple Health")
-                LabeledContent("Money", value: "Dawn's server")
-                LabeledContent("Habits", value: "iPhone and server")
+                LabeledContent("Money", value: tr("Dawn's server"))
+                LabeledContent("Habits", value: tr("iPhone and server"))
             }
         }
         .navigationTitle("About Dawn")

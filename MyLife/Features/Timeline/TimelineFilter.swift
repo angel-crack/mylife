@@ -27,13 +27,13 @@ enum EventKind: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .sleep: "Sleep"
-        case .drives: "Drives"
-        case .places: "Places"
-        case .money: "Money"
-        case .habits: "Habits"
-        case .workouts: "Exercise"
-        case .messages: "Messages"
+        case .sleep: tr("Sleep")
+        case .drives: tr("Drives")
+        case .places: tr("Places")
+        case .money: tr("Money")
+        case .habits: tr("Habits")
+        case .workouts: tr("Exercise")
+        case .messages: tr("Messages")
         }
     }
 
@@ -74,11 +74,11 @@ enum TimelinePeriod: Hashable {
 
     var label: String {
         switch self {
-        case .today: "Today"
-        case .last3Days: "Last 3 days"
-        case .last7Days: "Last 7 days"
-        case .last30Days: "Last 30 days"
-        case .all: "All time"
+        case .today: tr("Today")
+        case .last3Days: tr("Last 3 days")
+        case .last7Days: tr("Last 7 days")
+        case .last30Days: tr("Last 30 days")
+        case .all: tr("All time")
         case .custom(let from, let to):
             "\(from.formatted(.dateTime.day().month(.abbreviated))) – \(to.formatted(.dateTime.day().month(.abbreviated)))"
         }

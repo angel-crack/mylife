@@ -32,7 +32,7 @@ struct SpendCheckView: View {
                     NavigationLink {
                         CategoryPickerView(selectedId: categoryId) { categoryId = $0?.id }
                     } label: {
-                        Text(store.category(id: categoryId)?.name ?? "Choose a category")
+                        Text(store.category(id: categoryId)?.name ?? tr("Choose a category"))
                             .fontWeight(.medium)
                             .padding(.horizontal, AppSpacing.lg).padding(.vertical, 10)
                             .background(AppColors.surfaceGrouped, in: Capsule())
@@ -75,14 +75,14 @@ struct SpendCheckView: View {
     private func answer(_ c: SpendCheck, period: BudgetPeriod, days: Int) -> some View {
         let last = Calendar.current.date(byAdding: .day, value: -1, to: period.end) ?? period.end
         let title = switch c.verdict {
-        case .yes: "Yes, you can"
-        case .tight: "Yes, but it gets tight"
-        case .no: c.leftBefore < 0 ? "You are already over" : "Not in this period"
+        case .yes: tr("Yes, you can")
+        case .tight: tr("Yes, but it gets tight")
+        case .no: c.leftBefore < 0 ? tr("You are already over") : tr("Not in this period")
         }
         let detail = c.leftAfter < 0
-            ? "You would end \(PlanText.money(-c.leftAfter)) over."
-            : days == 1 ? "You would have \(PlanText.money(c.leftAfter)) left for today."
-            : "You would have \(PlanText.money(c.perDayAfter)) a day until \(last.formatted(.dateTime.day().month(.wide)))."
+            ? tr("You would end \(PlanText.money(-c.leftAfter)) over.")
+            : days == 1 ? tr("You would have \(PlanText.money(c.leftAfter)) left for today.")
+            : tr("You would have \(PlanText.money(c.perDayAfter)) a day until \(last.formatted(.dateTime.day().month(.wide))).")
         return VStack(spacing: AppSpacing.xs) {
             Text(title).font(.title2.bold())
             Text(detail).opacity(0.9)
@@ -100,20 +100,20 @@ struct SpendCheckView: View {
             Text("What changes").font(AppTypography.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, AppSpacing.xs)
             VStack(spacing: 0) {
                 if c.leftAfter < 0 {
-                    PlanLine(title: "This period", detail: "Now \(side(c.leftBefore))", value: side(c.leftAfter))
+                    PlanLine(title: tr("This period"), detail: tr("Now \(side(c.leftBefore))"), value: side(c.leftAfter))
                 } else {
-                    PlanLine(title: "Per day", detail: "Now \(PlanText.money(c.perDayBefore))", value: PlanText.money(c.perDayAfter))
+                    PlanLine(title: tr("Per day"), detail: tr("Now \(PlanText.money(c.perDayBefore))"), value: PlanText.money(c.perDayAfter))
                 }
                 if let before = c.budgetBefore, let after = c.budgetAfter {
                     Divider()
-                    PlanLine(title: store.category(id: categoryId)?.name ?? "Category", detail: "Now \(side(before))", value: side(after))
+                    PlanLine(title: store.category(id: categoryId)?.name ?? tr("Category"), detail: tr("Now \(side(before))"), value: side(after))
                 } else if categoryId != nil {
                     Divider()
-                    PlanLine(title: store.category(id: categoryId)?.name ?? "Category", detail: "This category has no budget", value: "")
+                    PlanLine(title: store.category(id: categoryId)?.name ?? tr("Category"), detail: tr("This category has no budget"), value: "")
                 }
                 if projects {
                     Divider()
-                    PlanLine(title: "Your projects", detail: "Nothing is taken from them", value: "No change")
+                    PlanLine(title: tr("Your projects"), detail: tr("Nothing is taken from them"), value: tr("No change"))
                 }
             }
             .padding(.horizontal, AppSpacing.lg)
@@ -121,5 +121,5 @@ struct SpendCheckView: View {
         }
     }
 
-    private func side(_ minor: Int) -> String { minor < 0 ? "\(PlanText.money(-minor)) over" : "\(PlanText.money(minor)) left" }
+    private func side(_ minor: Int) -> String { minor < 0 ? tr("\(PlanText.money(-minor)) over") : tr("\(PlanText.money(minor)) left") }
 }

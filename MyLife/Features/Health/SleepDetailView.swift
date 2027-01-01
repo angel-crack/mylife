@@ -18,8 +18,8 @@ struct SleepDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: AppSpacing.lg) {
                     if health.nights.isEmpty {
-                        EmptyStateView(symbolName: "bed.double", title: "No sleep data",
-                                       message: "Wear your Apple Watch to bed or set up Sleep in the Health app; nights appear here the next morning.")
+                        EmptyStateView(symbolName: "bed.double", title: tr("No sleep data"),
+                                       message: tr("Wear your Apple Watch to bed or set up Sleep in the Health app; nights appear here the next morning."))
                     } else {
                         let night = health.nights[index]
                         SleepNightCard(night: night, stretch: $stretch,
@@ -59,8 +59,8 @@ struct SleepNightCard: View {
             HStack {
                 Text(night.date.formatted(.dateTime.weekday(.wide).day().month())).font(AppTypography.headline)
                 Spacer()
-                arrow("chevron.left", "Previous night", older)
-                arrow("chevron.right", "Next night", newer)
+                arrow("chevron.left", tr("Previous night"), older)
+                arrow("chevron.right", tr("Next night"), newer)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text("Time asleep").font(AppTypography.subheadline).foregroundStyle(AppColors.secondaryText)

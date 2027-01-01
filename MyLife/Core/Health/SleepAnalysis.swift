@@ -20,12 +20,12 @@ enum SleepStage: Int, Codable, CaseIterable, Comparable {
 
     var label: String {
         switch self {
-        case .inBed: "In bed"
-        case .awake: "Awake"
-        case .asleep: "Asleep"
-        case .core: "Light"
+        case .inBed: tr("In bed")
+        case .awake: tr("Awake")
+        case .asleep: tr("Asleep")
+        case .core: String(localized: "sleep.light", defaultValue: "Light", comment: "Sleep stage")
         case .rem: "REM"
-        case .deep: "Deep"
+        case .deep: tr("Deep")
         }
     }
 }
@@ -146,10 +146,10 @@ struct SleepScore: Hashable, Codable {
 
     var label: String {
         switch value {
-        case 85...: "Excellent"
-        case 70..<85: "Good"
-        case 50..<70: "Fair"
-        default: "Poor"
+        case 85...: tr("Excellent")
+        case 70..<85: tr("Good")
+        case 50..<70: tr("Fair")
+        default: tr("Poor")
         }
     }
 }

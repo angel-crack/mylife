@@ -39,7 +39,7 @@ struct DebtsView: View {
         List {
             Section {
                 HStack {
-                    total("Owed to you", store.totalOwedToMe, AppColors.positive)
+                    total(tr("Owed to you"), store.totalOwedToMe, AppColors.positive)
                     Divider()
                     total("You owe", store.totalIOwe, AppColors.negative)
                 }
@@ -115,7 +115,7 @@ struct PersonDetailView: View {
         if let person = store.person(id: personId) {
             content(person)
         } else {
-            EmptyStateView(symbolName: "person.crop.circle.badge.questionmark", title: "Not found", message: "This person was deleted.")
+            EmptyStateView(symbolName: "person.crop.circle.badge.questionmark", title: tr("Not found"), message: tr("This person was deleted."))
         }
     }
 
@@ -193,7 +193,7 @@ struct DebtRow: View {
                 if debt.paidMinor > 0 && !debt.settled {
                     ProgressView(value: debt.progress).tint(debt.direction == .owedToMe ? AppColors.positive : AppColors.accent)
                 }
-                Text("\(debt.at.formatted(date: .abbreviated, time: .omitted))\(debt.paidMinor > 0 && !debt.settled ? " · \(cop(debt.paid)) of \(cop(debt.amount)) paid" : "")\(debt.transactionId != nil ? " · from a movement" : "")")
+                Text("\(debt.at.formatted(date: .abbreviated, time: .omitted))\(debt.paidMinor > 0 && !debt.settled ? tr(" · \(cop(debt.paid)) of \(cop(debt.amount)) paid") : "")\(debt.transactionId != nil ? tr(" · from a movement") : "")")
                     .font(.caption2)
                     .foregroundStyle(AppColors.secondaryText)
             }
@@ -291,10 +291,10 @@ struct DebtDetailView: View {
                     if let id = debt.transactionId {
                         if store.transaction(id: id) != nil {
                             NavigationLink { TransactionDetailView(transactionId: id) } label: {
-                                LabeledContent("From", value: store.transaction(id: id)?.title ?? "Movement")
+                                LabeledContent("From", value: store.transaction(id: id)?.title ?? tr("Movement"))
                             }
                         } else {
-                            LabeledContent("From", value: "An older movement")
+                            LabeledContent("From", value: tr("An older movement"))
                         }
                     }
                     if let note = debt.note { Text(note).font(AppTypography.subheadline) }
@@ -306,7 +306,7 @@ struct DebtDetailView: View {
                     ForEach(debt.payments.sorted { $0.at > $1.at }) { p in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(p.transactionId.flatMap { store.transaction(id: $0)?.title } ?? p.note ?? (p.transactionId == nil ? "Recorded by hand" : "Movement"))
+                                Text(p.transactionId.flatMap { store.transaction(id: $0)?.title } ?? p.note ?? (p.transactionId == nil ? tr("Recorded by hand") : tr("Movement")))
                                     .font(AppTypography.subheadline)
                                 Text(p.at.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(AppColors.secondaryText)
                             }
@@ -336,7 +336,7 @@ struct DebtDetailView: View {
                 Button("Delete", role: .destructive) { Task { await store.deleteDebt(debt); dismiss() } }
             }
         } else {
-            EmptyStateView(symbolName: "checkmark.circle", title: "Not found", message: "This debt was deleted.")
+            EmptyStateView(symbolName: "checkmark.circle", title: tr("Not found"), message: tr("This debt was deleted."))
         }
     }
 }
@@ -396,7 +396,7 @@ struct DebtEditor: View {
                         }
                         if let minor = transaction.amountMinor {
                             HStack {
-                                ForEach([(1, 2, "½"), (1, 3, "⅓"), (1, 4, "¼"), (1, 1, "All")], id: \.2) { n, d, label in
+                                ForEach([(1, 2, "½"), (1, 3, "⅓"), (1, 4, "¼"), (1, 1, tr("All"))], id: \.2) { n, d, label in
                                     Button(label) { amountText = CurrencyFormatting.text(minor: minor * n / d) }
                                         .buttonStyle(.bordered)
                                 }
@@ -429,7 +429,7 @@ struct DebtEditor: View {
         .onAppear { if let transaction, description.isEmpty { description = transaction.title } }
         .sheet(isPresented: $pickingTransaction) {
             NavigationStack {
-                TransactionPicker(title: "Pick a Movement", outgoing: direction == .owedToMe) { transaction = $0 }
+                TransactionPicker(title: tr("Pick a Movement"), outgoing: direction == .owedToMe) { transaction = $0 }
             }
         }
         .sheet(isPresented: $addingPerson) {
@@ -538,7 +538,7 @@ struct PaymentView: View {
             if let minor = t?.amountMinor { amountText = CurrencyFormatting.text(minor: minor) }
         }
         .sheet(isPresented: $picking) {
-            NavigationStack { TransactionPicker(title: "Link Movement", outgoing: direction == .iOwe) { linked = $0 } }
+            NavigationStack { TransactionPicker(title: tr("Link Movement"), outgoing: direction == .iOwe) { linked = $0 } }
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

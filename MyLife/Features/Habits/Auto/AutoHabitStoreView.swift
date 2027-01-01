@@ -25,12 +25,12 @@ struct AutoHabitStoreView: View {
                     Section {
                         ForEach(templates) { template in
                             if template.comingSoon {
-                                TemplateRow(template: template, badge: "Coming soon")
+                                TemplateRow(template: template, badge: tr("Coming soon"))
                             } else {
                                 NavigationLink {
                                     AutoHabitConfigView(template: template, existing: nil, onSave: onAdd)
                                 } label: {
-                                    TemplateRow(template: template, badge: addedTemplateIds.contains(template.id) ? "Added" : nil)
+                                    TemplateRow(template: template, badge: addedTemplateIds.contains(template.id) ? tr("Added") : nil)
                                 }
                             }
                         }
@@ -169,7 +169,7 @@ struct AutoHabitConfigView: View {
                 Text("Filled automatically every day; you won't tap this habit. Days without data stay empty.")
             }
         }
-        .navigationTitle(existing == nil ? template.title : "Edit Habit")
+        .navigationTitle(existing == nil ? template.title : tr("Edit Habit"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -210,6 +210,6 @@ struct AutoHabitConfigView: View {
 
     private func short(_ v: Double, _ kind: HabitKind) -> String {
         if case .boolean = kind { return v >= 1 ? "✓" : "✗" }
-        return v >= 1000 ? "\((v / 1000).formatted(.number.precision(.fractionLength(1))))k" : v.formatted(.number.precision(.fractionLength(0...1)))
+        return v >= 1000 ? tr("\((v / 1000).formatted(.number.precision(.fractionLength(1))))k") : v.formatted(.number.precision(.fractionLength(0...1)))
     }
 }

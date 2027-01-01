@@ -37,19 +37,19 @@ struct PlanAlertCheck {
 
         var title: String {
             switch self {
-            case .over: "I go over a budget"
-            case .near: "A budget reaches 80%"
-            case .total: "I spend all my money"
-            case .pace: "The money won't last"
+            case .over: tr("I go over a budget")
+            case .near: tr("A budget reaches 80%")
+            case .total: tr("I spend all my money")
+            case .pace: tr("The money won't last")
             }
         }
 
         var detail: String {
             switch self {
-            case .over: "With the budget that still has room"
-            case .near: "And how much is left in it"
-            case .total: "Nothing left for this period"
-            case .pace: "At your pace, before the period ends"
+            case .over: tr("With the budget that still has room")
+            case .near: tr("And how much is left in it")
+            case .total: tr("Nothing left for this period")
+            case .pace: tr("At your pace, before the period ends")
             }
         }
     }
@@ -86,32 +86,31 @@ struct PlanAlertCheck {
 
     private func candidates(_ purchase: Purchase?) -> [Candidate] {
         guard summary.daysLeft > 0 else { return [] }
-        let days = summary.daysLeft == 1 ? "today" : "\(summary.daysLeft) days"
-        // The budget this purchase went to comes first.
+                // The budget this purchase went to comes first.
         let budgets = summary.budgets.filter { $0.id == purchase?.categoryId } + summary.budgets.filter { $0.id != purchase?.categoryId }
         var over: [Candidate] = [], near: [Candidate] = []
         for b in budgets {
             let name = categoryName(b.id), keyOver = "\(period)/\(b.id)/over", keyNear = "\(period)/\(b.id)/80"
-            let bought = purchase.flatMap { $0.categoryId == b.id ? "\(money($0.minor)) at \($0.place) leaves" : nil }
+            let bought = purchase.flatMap { $0.categoryId == b.id ? $0 : nil }
             let spare = summary.budgets.filter { $0.id != b.id && $0.left >= -b.left }.max { $0.left < $1.left }
-            let cover = spare.map { " \(categoryName($0.id)) still has \(money($0.left))." } ?? ""
-            over.append(Candidate(alert: PlanAlert(key: keyOver, title: "You went over in \(name)",
-                                                   body: (bought.map { "\($0) you \(money(-b.left)) over." } ?? "You are \(money(-b.left)) over.") + cover),
+            let cover = spare.map { tr(" \(categoryName($0.id)) still has \(money($0.left)).") } ?? ""
+            over.append(Candidate(alert: PlanAlert(key: keyOver, title: tr("You went over in \(name)"),
+                                                   body: (bought.map { tr("\(money($0.minor)) at \($0.place) leaves you \(money(-b.left)) over.") } ?? tr("You are \(money(-b.left)) over.")) + cover),
                                   holds: b.isOver, fires: b.isOver, covers: [keyNear]))
             let isNear = b.spent * 10 >= b.budget * 8
-            near.append(Candidate(alert: PlanAlert(key: keyNear, title: b.left == 0 ? "\(name) is used up" : "\(name) reached \(b.spent * 100 / max(b.budget, 1))%",
-                                                   body: "\(money(b.left)) left for \(days)."),
+            near.append(Candidate(alert: PlanAlert(key: keyNear, title: b.left == 0 ? tr("\(name) is used up") : tr("\(name) reached \(b.spent * 100 / max(b.budget, 1))%"),
+                                                   body: summary.daysLeft == 1 ? tr("\(money(b.left)) left for today.") : tr("\(money(b.left)) left for \(summary.daysLeft) days.")),
                                   holds: isNear, fires: isNear && !b.isOver))
         }
         var total: [Candidate] = [], pace: [Candidate] = []
         if let left = summary.left, let toSpend = summary.toSpend {
-            total.append(Candidate(alert: PlanAlert(key: "\(period)/total", title: "You spent all your money for this period",
-                                                    body: "You are \(money(-left)) over with \(summary.daysLeft == 1 ? "one day" : "\(summary.daysLeft) days") to go."),
+            total.append(Candidate(alert: PlanAlert(key: "\(period)/total", title: tr("You spent all your money for this period"),
+                                                    body: summary.daysLeft == 1 ? tr("You are \(money(-left)) over with one day to go.") : tr("You are \(money(-left)) over with \(summary.daysLeft) days to go.")),
                                    holds: left < 0, fires: left < 0))
             if let end = summary.projectedLeft {
                 // Only when it's clearly off, and quiet until the pace is fine again.
-                pace.append(Candidate(alert: PlanAlert(key: "\(period)/pace", title: "At this pace you won’t make it",
-                                                       body: "You would close \(money(-end)) over. Keep it under \(money(summary.perDay ?? 0)) a day."),
+                pace.append(Candidate(alert: PlanAlert(key: "\(period)/pace", title: tr("At this pace you won’t make it"),
+                                                       body: tr("You would close \(money(-end)) over. Keep it under \(money(summary.perDay ?? 0)) a day.")),
                                       holds: end < 0, fires: left >= 0 && end * 20 < -toSpend))
             }
         }

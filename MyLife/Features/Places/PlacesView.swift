@@ -38,7 +38,7 @@ struct PlacesView: View {
                 .pickerStyle(.segmented)
 
                 VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                    SectionHeader(title: "Your places", actionTitle: "Add Place") { addingPlace = true }
+                    SectionHeader(title: tr("Your places"), actionTitle: tr("Add Place")) { addingPlace = true }
                     if store.places.isEmpty {
                         AppCard {
                             Text("Places appear here by themselves after you stay somewhere for ten minutes or more. You can rename, move or merge them, or tap **Add Place** to set one yourself.")
@@ -62,12 +62,12 @@ struct PlacesView: View {
 
                 if !store.suggestions.isEmpty {
                     VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                        SectionHeader(title: "Not sure about these")
+                        SectionHeader(title: tr("Not sure about these"))
                         ForEach(store.suggestions) { suggestion in
                             AppCard {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(store.addresses[suggestion.id] ?? "Unnamed place")
+                                        Text(store.addresses[suggestion.id] ?? tr("Unnamed place"))
                                             .font(AppTypography.headline)
                                             .lineLimit(1)
                                         Text("\(suggestion.totalTime.durationText) · \(suggestion.visits.count) visit\(suggestion.visits.count == 1 ? "" : "s")")
@@ -129,7 +129,7 @@ private struct PlaceRow: View {
                 CategoryBadge(icon: place.icon, tint: place.tint, size: 38)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(place.name).font(AppTypography.headline)
-                    Text("\(stats.visits.count) visit\(stats.visits.count == 1 ? "" : "s") · avg \(stats.averageStay.durationText)\(place.isUnconfirmed ? " · Automatic" : "")")
+                    Text("\(stats.visits.count) visit\(stats.visits.count == 1 ? "" : "s") · avg \(stats.averageStay.durationText)\(place.isUnconfirmed ? tr(" · Automatic") : "")")
                         .font(AppTypography.caption)
                         .foregroundStyle(AppColors.secondaryText)
                 }
@@ -191,13 +191,13 @@ struct PlaceDetailView: View {
 
             Section {
                 if stats.spendItems.isEmpty {
-                    Text(store.spendingUnavailable ?? "No spending recorded while you were here.")
+                    Text(store.spendingUnavailable ?? tr("No spending recorded while you were here."))
                         .foregroundStyle(AppColors.secondaryText)
                 } else {
                     LabeledContent("Spent here", value: MoneyStore.format(stats.totalSpent, currency: "COP"))
                     LabeledContent("Per visit (all visits)", value: MoneyStore.format(stats.averagePerVisit, currency: "COP"))
                     LabeledContent("When you spend", value: MoneyStore.format(stats.averageWhenSpending, currency: "COP"))
-                    LabeledContent("Visits with spending", value: "\(stats.visitsWithSpending) of \(stats.visits.count)")
+                    LabeledContent("Visits with spending", value: tr("\(stats.visitsWithSpending) of \(stats.visits.count)"))
                     ForEach(stats.spendItems, id: \.id) { item in
                         spendRow(item)
                             .swipeActions {
@@ -308,8 +308,8 @@ extension PlaceDetailView {
         let t = store.transactions[item.id]
         return HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(t?.title ?? "Purchase").font(AppTypography.subheadline).lineLimit(1)
-                Text("\(item.date.formatted(date: .abbreviated, time: .shortened))\(t?.fixedExpenseId != nil ? " · Fixed expense" : "")")
+                Text(t?.title ?? tr("Purchase")).font(AppTypography.subheadline).lineLimit(1)
+                Text("\(item.date.formatted(date: .abbreviated, time: .shortened))\(t?.fixedExpenseId != nil ? tr(" · Fixed expense") : "")")
                     .font(.caption2)
                     .foregroundStyle(AppColors.secondaryText)
             }

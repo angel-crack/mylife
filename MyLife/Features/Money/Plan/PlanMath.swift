@@ -24,6 +24,8 @@ struct PlanMovement {
     var fixedId: String?
     /// Paid with what this project saved (or money back to it).
     var projectId: String?
+    /// Bought with a credit card: it leaves the account when the card is paid.
+    var onCard = false
 }
 
 struct PlanMath {

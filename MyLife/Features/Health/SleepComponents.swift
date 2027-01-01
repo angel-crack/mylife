@@ -75,8 +75,8 @@ struct SleepNightSummary: View {
                 .accessibilityLabel("Sleep score \(score.value), \(score.label)")
             }
             HStack(spacing: AppSpacing.sm) {
-                chip("gauge.with.dots.needle.67percent", "Efficiency", night.efficiency.formatted(.percent.precision(.fractionLength(0))))
-                chip("eye", "Awakenings", "\(night.awakenings)")
+                chip("gauge.with.dots.needle.67percent", tr("Efficiency"), night.efficiency.formatted(.percent.precision(.fractionLength(0))))
+                chip("eye", tr("Awakenings"), "\(night.awakenings)")
                 Spacer(minLength: 0)
             }
         }

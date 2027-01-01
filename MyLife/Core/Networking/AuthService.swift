@@ -81,7 +81,7 @@ final class AuthService: NSObject {
         }
         guard items.first(where: { $0.name == "state" })?.value == stateParam,
               let code = items.first(where: { $0.name == "code" })?.value
-        else { throw AuthError.message("Sign-in didn't complete.") }
+        else { throw AuthError.message(tr("Sign-in didn't complete.")) }
         return (code, verifier)
     }
 
@@ -138,7 +138,7 @@ final class AuthService: NSObject {
                 state = .signedOut
                 throw AuthError.signedOut
             }
-            throw AuthError.message((body["error_description"] as? String) ?? "Couldn't get a token from Auth0.")
+            throw AuthError.message((body["error_description"] as? String) ?? tr("Couldn't get a token from Auth0."))
         }
         accessToken = at
         accessExpiry = Date().addingTimeInterval(TimeInterval((body["expires_in"] as? Int) ?? 3600))
@@ -153,12 +153,12 @@ final class AuthService: NSObject {
     private func openBrowser(_ url: URL) async throws -> URL {
         try await withCheckedThrowingContinuation { cont in
             let s = ASWebAuthenticationSession(url: url, callback: .customScheme(AppConfig.callbackScheme)) { url, error in
-                if let url { cont.resume(returning: url) } else { cont.resume(throwing: error ?? AuthError.message("Sign-in didn't complete.")) }
+                if let url { cont.resume(returning: url) } else { cont.resume(throwing: error ?? AuthError.message(tr("Sign-in didn't complete."))) }
             }
             s.presentationContextProvider = self
             s.prefersEphemeralWebBrowserSession = false
             session = s
-            if !s.start() { cont.resume(throwing: AuthError.message("Couldn't open the sign-in page.")) }
+            if !s.start() { cont.resume(throwing: AuthError.message(tr("Couldn't open the sign-in page."))) }
         }
     }
 
@@ -197,7 +197,7 @@ enum AuthError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .signedOut: "You're signed out of Dawn. Open the app and sign in."
+        case .signedOut: tr("You're signed out of Dawn. Open the app and sign in.")
         case .message(let m): m
         }
     }
