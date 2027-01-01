@@ -37,4 +37,7 @@ async def ensure_indexes(db: AsyncDatabase) -> None:
     # Reading sessions from the e-reader: the reader's id makes retried uploads harmless.
     await db.readingSessions.create_index([("ownerSub", ASCENDING), ("id", ASCENDING)], unique=True, name="owner_id_unique")
     await db.readingSessions.create_index([("ownerSub", ASCENDING), ("start", ASCENDING)], name="owner_start")
+    # The chat is kept 90 days.
+    await db.chatMessages.create_index([("ownerSub", ASCENDING), ("createdAt", DESCENDING)], name="owner_created")
+    await db.chatMessages.create_index([("createdAt", ASCENDING)], expireAfterSeconds=90 * 86_400, name="created_ttl")
     await db.habits.create_index([("ownerSub", ASCENDING), ("id", ASCENDING)], unique=True, name="owner_id_unique")

@@ -39,6 +39,15 @@ class Settings(BaseSettings):
     # Same amount from the same sender within this many seconds → "possible duplicate".
     duplicate_suspect_seconds: int = 15
 
+    # --- Chat about your money (Claude) ---
+    # Empty: the chat is off and the app says so.
+    anthropic_api_key: str = ""
+    ai_chat_model: str = "claude-haiku-5-5"
+    ai_chat_effort: Literal["low", "medium", "high"] = "medium"
+    ai_daily_questions: int = 60
+    # No more questions once this much was spent in a calendar month (US dollars).
+    ai_monthly_usd: float = 5.0
+
     @property
     def allowed_email_set(self) -> set[str]:
         return {e.strip().lower() for e in self.allowed_emails.split(",") if e.strip()}
