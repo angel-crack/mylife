@@ -870,12 +870,17 @@ final class MyLifeAPI {
 
     /// The answer comes later: ask for the message until it's done. `figures` is a JSON object.
     func askChat(_ text: String, figures: [String: Any]) async throws -> ChatMessage {
-        let body: [String: Any] = ["text": text, "context": figures, "lang": AppLanguage.current == "es" ? "es" : "en", "tz": TimeZone.current.identifier]
+        let body: [String: Any] = ["text": text, "context": figures, "lang": AppLanguage.current == "es" ? "es" : "en", "tz": TimeZone.current.identifier, "actions": true]
         return try await send("POST", "v1/chat", body: try JSONSerialization.data(withJSONObject: body))
     }
 
     func chatMessage(id: String) async throws -> ChatMessage {
         try await send("GET", "v1/chat/\(id)")
+    }
+
+    /// What became of a proposed change.
+    func setChatAction(messageId: String, index: Int, status: ChatAction.Status) async throws -> ChatMessage {
+        try await send("POST", "v1/chat/\(messageId)/actions/\(index)", body: try JSONSerialization.data(withJSONObject: ["status": status.rawValue]))
     }
 
     func clearChat() async throws {

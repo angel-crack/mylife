@@ -20,6 +20,8 @@ struct ChatMessage: Codable, Identifiable, Hashable {
     let status: Status
     let step: String?
     let error: String?
+    /// Changes Claude proposes, to apply or not.
+    var actions: [ChatAction]?
 
     var problem: String? {
         guard status == .failed else { return nil }
@@ -90,13 +92,54 @@ final class ChatStore {
             do {
                 let now = try await api.chatMessage(id: last.id)
                 misses = 0
-                if let i = messages.firstIndex(where: { $0.id == now.id }) { messages[i] = now }
+                replace(now)
             } catch {
                 guard !Task.isCancelled else { return }
                 misses += 1
                 if misses >= 8 { errorMessage = error.localizedDescription; return }
             }
         }
+    }
+
+    /// The change being saved, as "message/index".
+    private(set) var applying: String?
+    private(set) var actionErrors: [String: String] = [:]
+
+    static func key(_ messageId: String, _ index: Int) -> String { "\(messageId)/\(index)" }
+
+    /// Noted on the server before and after, so a change is never saved twice by surprise.
+    func apply(_ index: Int, of message: ChatMessage, in money: MoneyStore) async {
+        let key = Self.key(message.id, index)
+        guard applying == nil, let action = message.actions?[index], action.isOpen else { return }
+        applying = key
+        actionErrors[key] = nil
+        defer { applying = nil }
+        do {
+            replace(try await api.setChatAction(messageId: message.id, index: index, status: .applying))
+        } catch {
+            actionErrors[key] = error.localizedDescription
+            return
+        }
+        let saved = await money.apply(action)
+        if !saved { actionErrors[key] = money.errorMessage ?? tr("It couldn't be applied: what it changes is no longer there.") }
+        do {
+            replace(try await api.setChatAction(messageId: message.id, index: index, status: saved ? .applied : .proposed))
+        } catch {
+            // Saved, but the server doesn't know yet: here it shows as applied.
+            if saved, let i = messages.firstIndex(where: { $0.id == message.id }) { messages[i].actions?[index].status = .applied }
+        }
+    }
+
+    func dismiss(_ index: Int, of message: ChatMessage) async {
+        let key = Self.key(message.id, index)
+        do {
+            replace(try await api.setChatAction(messageId: message.id, index: index, status: .dismissed))
+            actionErrors[key] = nil
+        } catch { actionErrors[key] = error.localizedDescription }
+    }
+
+    private func replace(_ message: ChatMessage) {
+        if let i = messages.firstIndex(where: { $0.id == message.id }) { messages[i] = message }
     }
 
     func clear() async {

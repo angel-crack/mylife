@@ -23,6 +23,8 @@ extension MoneyStore {
             row["due_day"] = item.expense.dueDay
             return row
         }
+        let paused = fixedExpenses.filter { !$0.active }.map(\.name)
+        if !paused.isEmpty { out["fixed_expenses_not_counted"] = paused }
         out["spending_this_period"] = byCategory(math, period)
         // Periods from before the first movement known would look cheaper than they were.
         let first = math.movements.map(\.date).min() ?? now
@@ -44,6 +46,8 @@ extension MoneyStore {
             var row: [String: Any] = ["name": project.name, "target": whole(project.targetMinor),
                                       "set_aside_so_far": whole(math.status(of: project, through: period).saved)]
             row["wanted_by"] = project.dueDate
+            row["set_aside_this_period"] = whole(project.amount(in: period.key))
+            row["set_aside_each_period_after"] = whole(project.amount(in: BudgetCalendar.key(after: period.key)))
             return row
         }
         let missing = leftOut(of: period)
@@ -71,6 +75,7 @@ extension MoneyStore {
         out["left"] = s.left.map(whole)
         out["left_per_day"] = s.perDay.map(whole)
         out["left_at_the_end_at_this_pace"] = s.projectedLeft.map(whole)
+        out["uses_estimated_income"] = plan?.incomeMinor == nil
         out["budgets"] = s.budgets.map { ["category": category(id: $0.id)?.name ?? "?", "budget": whole($0.budget), "spent": whole($0.spent)] }
         return out
     }

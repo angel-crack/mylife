@@ -2,7 +2,8 @@
 //  ChatView.swift
 //  MyLife
 //
-//  Ask about your money. Claude answers with Dawn's figures; it can't change anything.
+//  Ask about your money. Claude answers with Dawn's figures and can propose
+//  changes; only you apply them.
 //
 
 import SwiftUI
@@ -16,7 +17,7 @@ struct ChatView: View {
     @FocusState private var typing: Bool
 
     private var suggestions: [String] {
-        [tr("Will this month's money last after paying the card?"), tr("What am I spending more on than before?"), tr("What could I cut back on?")]
+        [tr("Will this month's money last after paying the card?"), tr("What am I spending more on than before?"), tr("What could I cut back on?"), tr("Suggest budgets for this month and set them up")]
     }
 
     var body: some View {
@@ -29,7 +30,7 @@ struct ChatView: View {
                 } else if chat.messages.isEmpty, chat.enabled == true {
                     welcome
                 }
-                ForEach(chat.messages) { ChatTurn(message: $0) }
+                ForEach(chat.messages) { ChatTurn(message: $0, chat: chat) }
                 if let error = chat.errorMessage {
                     Label(error, systemImage: "exclamationmark.triangle.fill").font(AppTypography.subheadline).foregroundStyle(AppColors.negative)
                 }
@@ -48,7 +49,7 @@ struct ChatView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Section(tr("This month: US$ \(usd(chat.monthUsd)) of \(usd(chat.monthLimitUsd))")) {
-                            Button("Clear conversation", systemImage: "trash", role: .destructive) { clearing = true }.disabled(chat.isWorking)
+                            Button("Clear conversation", systemImage: "trash", role: .destructive) { clearing = true }.disabled(chat.isWorking || chat.applying != nil)
                         }
                     } label: { Image(systemName: "ellipsis") }
                         .accessibilityLabel("More")
@@ -58,7 +59,11 @@ struct ChatView: View {
         .confirmationDialog("Clear the conversation?", isPresented: $clearing, titleVisibility: .visible) {
             Button("Clear conversation", role: .destructive) { Task { await chat.clear() } }
         }
-        .task { await chat.load() }
+        .task {
+            async let figures: Void = { if money.plan == nil { await money.load() } }()
+            await chat.load()
+            await figures
+        }
         .task(id: following) {
             guard following != nil else { return }
             await chat.follow()
@@ -85,7 +90,7 @@ struct ChatView: View {
                 }
                 .buttonStyle(.plain)
             }
-            Text("Your question and the figures it needs are sent to Claude, from Anthropic: amounts, dates, names of shops and people, and your notes. Never account numbers or the bank's messages. It can be wrong, and it can't change anything.")
+            Text("Your question and the figures it needs are sent to Claude, from Anthropic: amounts, dates, names of shops and people, and your notes. Never account numbers or the bank's messages. It can be wrong. It can propose changes, but nothing changes until you tap Apply.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
         .padding(.top, AppSpacing.lg)
@@ -122,14 +127,18 @@ struct ChatView: View {
         text = ""
         typing = false
         Task {
-            if money.transactions.isEmpty { await money.load() }
+            if money.transactions.isEmpty || money.plan == nil { await money.load() }
             if await !chat.ask(question, figures: money.chatFigures()), text.isEmpty { text = question }
         }
     }
 }
 
 private struct ChatTurn: View {
+    @Environment(MoneyStore.self) private var money
     let message: ChatMessage
+    let chat: ChatStore
+
+    private var actions: [ChatAction] { message.actions ?? [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
@@ -140,13 +149,34 @@ private struct ChatTurn: View {
                 .padding(.leading, 48)
             if let problem = message.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").font(AppTypography.subheadline).foregroundStyle(AppColors.warning)
-            } else if message.answer.isEmpty {
+            } else if message.answer.isEmpty, actions.isEmpty {
                 HStack(spacing: AppSpacing.sm) {
                     ProgressView()
                     Text(message.step == "looking" ? "Looking at your movements…" : "Thinking…").foregroundStyle(.secondary)
                 }
-            } else {
+            } else if !message.answer.isEmpty {
                 Text(formatted).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
+                let key = ChatStore.key(message.id, index)
+                ChatActionCard(action: action, isBusy: chat.applying != nil, error: chat.actionErrors[key]) {
+                    Task { await chat.apply(index, of: message, in: money) }
+                } dismiss: {
+                    Task { await chat.dismiss(index, of: message) }
+                }
+            }
+            if actions.filter({ $0.status == .proposed }).count > 1 {
+                Button("Apply all") { applyAll() }.buttonStyle(.borderedProminent).disabled(chat.applying != nil)
+            }
+        }
+    }
+
+    /// One after another, and no further if one fails.
+    private func applyAll() {
+        Task {
+            for index in actions.indices where actions[index].status == .proposed {
+                await chat.apply(index, of: message, in: money)
+                if chat.actionErrors[ChatStore.key(message.id, index)] != nil { return }
             }
         }
     }

@@ -241,3 +241,80 @@ def test_haiku_has_no_fallback_and_an_unknown_model_costs_the_most(chat):
     used = SimpleNamespace(input_tokens=15_000, output_tokens=1_500, cache_read_input_tokens=0, cache_creation_input_tokens=0)
     assert cost("claude-opus-5-6", used) == pytest.approx(0.09)
     assert cost("something-new", used) == cost("claude-opus-5-6", used)
+
+
+def propose(*changes):
+    return use("propose_changes", changes=list(changes))
+
+
+def proposed(c, *changes, text="Hazlo", headers=ME):
+    c.claude.script = [propose(*changes), say("Listo para aplicar.")]
+    m = ask(c, text, headers=headers, actions=True)
+    assert m["status"] == "done", m
+    return m
+
+
+def test_proposals_wait_for_you_and_change_nothing(chat):
+    food = category(chat, "Domicilios")
+    m = proposed(chat, {"type": "set_budget", "category": "domicilios", "amount": 400_000}, {"type": "set_income", "amount": 9_000_000},
+                 {"type": "create_project", "name": "Viaje", "target": 3_000_000, "due": "2027-07-01"})
+    assert m["actions"] == [
+        {"type": "set_budget", "status": "proposed", "categoryId": food, "categoryName": "Domicilios", "amountMinor": 40_000_000},
+        {"type": "set_income", "status": "proposed", "amountMinor": 900_000_000},
+        {"type": "create_project", "status": "proposed", "name": "Viaje", "targetMinor": 300_000_000, "startMinor": 0, "dueDate": "2027-07-01"}]
+    assert chat.get("/v1/money/plan", headers=ME).json()["budgets"] == [] and chat.get("/v1/projects", headers=ME).json() == []
+    url = f"/v1/chat/{m['id']}/actions"
+    assert chat.post(f"{url}/0", json={"status": "applying"}, headers=ME).json()["actions"][0]["status"] == "applying"
+    assert chat.post(f"{url}/0", json={"status": "applied"}, headers=ME).status_code == 200
+    assert chat.post(f"{url}/0", json={"status": "proposed"}, headers=ME).status_code == 409
+    assert chat.post(f"{url}/1", json={"status": "dismissed"}, headers=ME).status_code == 200
+    assert chat.post(f"{url}/1", json={"status": "applied"}, headers=OTHER).status_code == 404
+    assert chat.post(f"{url}/7", json={"status": "applied"}, headers=ME).status_code == 404
+    chat.claude.script = [say("Bien.")]  # the next answer knows what was done with them
+    ask(chat, "¿Y ahora?", actions=True)
+    sent = chat.claude.seen[-1]["messages"][-1]["content"]
+    assert '"status": "applied", "categoryName": "Domicilios", "amount": 400000' in sent and '"dismissed"' in sent and '"not applied yet"' in sent
+
+
+def test_changes_to_what_already_exists(chat):
+    fun = category(chat, "Ocio")
+    p = chat.post("/v1/projects", json={"name": "Moto", "targetMinor": 100, "setAside": {"2027-01": 1}}, headers=ME).json()["id"]
+    f = chat.post("/v1/fixed-expenses", json={"name": "Gimnasio", "amountMinor": 100}, headers=ME).json()["id"]
+    t = spend(chat, 20_000, "Cine 300123456", "2026-12-10")
+    m = proposed(chat, {"type": "change_project", "name": "moto", "set_aside": 0, "only_this_period": True}, {"type": "save_fixed_expense", "name": "gimnasio", "amount": 90_000, "due_day": 5},
+                 {"type": "save_fixed_expense", "name": "Arriendo", "amount": 1_000_000, "category": "Ocio"}, {"type": "set_category", "movements": [t["id"][:8]], "category": "Ocio"},
+                 {"type": "add_movement", "description": "Taxi", "amount": 15_000, "day": "2026-12-30"})
+    a = m["actions"]
+    assert (a[0]["projectId"], a[0]["setAsideMinor"], a[0]["onlyThisPeriod"]) == (p, 0, True)
+    assert (a[1]["fixedExpenseId"], a[1]["amountMinor"], a[1]["dueDay"]) == (f, 9_000_000, 5)
+    assert "fixedExpenseId" not in a[2] and a[2]["categoryId"] == fun
+    assert a[3]["transactionIds"] == [t["id"]] and a[3]["movements"] == [{"day": "2026-12-10", "name": "Cine •••3456", "amountMinor": 2_000_000, "currency": "COP"}]
+    assert a[4]["at"] == "2026-12-30T12:00:00-05:00" and a[4]["direction"] == "out"
+    assert chat.get("/v1/transactions", headers=ME).json()[0]["categoryId"] is None
+
+
+@pytest.mark.parametrize("change,why", [
+    ({"type": "set_budget", "category": "Nada", "amount": 1}, "Ocio"),
+    ({"type": "set_budget", "category": "Ocio", "amount": -1}, "greater"),
+    ({"type": "create_project", "name": "X", "target": 10}, "set_aside or due"),
+    ({"type": "change_project", "name": "X", "target": 10}, "No open project"),
+    ({"type": "save_fixed_expense", "name": "X"}, "needs an amount"),
+    ({"type": "set_category", "movements": ["00000000"], "category": "Ocio"}, "No movement"),
+    ({"type": "add_movement", "description": "X", "amount": 1, "day": "2999-01-01"}, "hasn't come"),
+    ({"type": "delete_everything"}, "set_budget"),
+])
+def test_wrong_proposals_go_back_to_claude(chat, change, why):
+    category(chat, "Ocio")
+    assert proposed(chat, change)["actions"] == []
+    assert why in results(chat.claude)[0]
+
+
+def test_nobody_elses_things_and_only_apps_with_cards(chat):
+    category(chat, "Ocio")
+    t = spend(chat, 20_000, "Cine", "2026-12-10")
+    category(chat, "Ocio", headers=OTHER)
+    assert proposed(chat, {"type": "set_category", "movements": [t["id"]], "category": "Ocio"}, headers=OTHER)["actions"] == []
+    chat.claude.script = [propose({"type": "set_income", "amount": 5}), say("No puedo.")]
+    assert ask(chat)["actions"] == []
+    sent = chat.claude.seen[-2]
+    assert "propose_changes" not in [x["name"] for x in sent["tools"]] and "only read" in sent["system"]

@@ -1649,6 +1649,28 @@
         }
       }
     },
+    "Add expense: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agregar gasto: %@"
+          }
+        }
+      }
+    },
+    "Add money received: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agregar ingreso: %@"
+          }
+        }
+      }
+    },
     "Add the credit limit (Edit) to see how much of it you're using." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2155,6 +2177,17 @@
         }
       }
     },
+    "Applied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicado"
+          }
+        }
+      }
+    },
     "Applied to %lld transaction%@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2173,6 +2206,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aplicar"
+          }
+        }
+      }
+    },
+    "Apply all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicar todo"
           }
         }
       }
@@ -2573,6 +2617,17 @@
         }
       }
     },
+    "Budget for %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tope de %@"
+          }
+        }
+      }
+    },
     "Budgeted" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2635,6 +2690,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quemar calorías activas"
+          }
+        }
+      }
+    },
+    "By" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para el"
           }
         }
       }
@@ -3167,6 +3233,28 @@
         }
       }
     },
+    "Complete around %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queda completo hacia %@."
+          }
+        }
+      }
+    },
+    "Complete with this period's money." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queda completo con lo de este periodo."
+          }
+        }
+      }
+    },
     "Complete · %lld payment%@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3328,6 +3416,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cuenta lo que llevas en la billetera. Lo que anotes en efectivo se resta hasta que lo actualices de nuevo."
+          }
+        }
+      }
+    },
+    "Counted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se cuenta"
           }
         }
       }
@@ -3735,6 +3834,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Día %lld"
+          }
+        }
+      }
+    },
+    "Day it's due" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Día de pago"
           }
         }
       }
@@ -4399,6 +4509,17 @@
         }
       }
     },
+    "Each period" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada periodo"
+          }
+        }
+      }
+    },
     "Each time you update the credit available, anything less than expected counts as interest and fees." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4608,6 +4729,17 @@
         }
       }
     },
+    "Estimated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimado"
+          }
+        }
+      }
+    },
     "Estimated distance you could walk in six minutes. Higher is better." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4813,6 +4945,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esperado"
+          }
+        }
+      }
+    },
+    "Expected income" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingreso esperado"
           }
         }
       }
@@ -5066,6 +5209,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gasto fijo no encontrado"
+          }
+        }
+      }
+    },
+    "Fixed expense: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gasto fijo: %@"
           }
         }
       }
@@ -5939,6 +6093,17 @@
         }
       }
     },
+    "It couldn't be applied: what it changes is no longer there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo aplicar: lo que cambia ya no está."
+          }
+        }
+      }
+    },
     "It couldn't be read from the server. Pull down to try again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5946,6 +6111,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pudo leer del servidor. Desliza hacia abajo para intentar de nuevo."
+          }
+        }
+      }
+    },
+    "It isn't clear whether this was saved. Check before applying it again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No está claro si esto se guardó. Revísalo antes de aplicarlo otra vez."
           }
         }
       }
@@ -6374,7 +6550,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Te queda del período"
+            "value" : "Te queda del periodo"
           }
         }
       }
@@ -7149,6 +7325,17 @@
         }
       }
     },
+    "Move to %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasar a %@"
+          }
+        }
+      }
+    },
     "Moved by hand" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7501,6 +7688,17 @@
         }
       }
     },
+    "New fixed expense: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gasto fijo nuevo: %@"
+          }
+        }
+      }
+    },
     "New place" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7508,6 +7706,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lugar nuevo"
+          }
+        }
+      }
+    },
+    "New project: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proyecto nuevo: %@"
           }
         }
       }
@@ -7578,6 +7787,17 @@
         }
       }
     },
+    "No" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No"
+          }
+        }
+      }
+    },
     "No activity yet. Events appear as Health, Money, drives and places collect them." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7607,6 +7827,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sin respuesta"
+          }
+        }
+      }
+    },
+    "No budget" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin tope"
           }
         }
       }
@@ -7930,6 +8161,17 @@
         }
       }
     },
+    "Not applied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se aplicó"
+          }
+        }
+      }
+    },
     "Not completed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8157,6 +8399,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se está apartando nada"
+          }
+        }
+      }
+    },
+    "Nothing is set aside after this period, so it wouldn't be completed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Después de este periodo no se aparta nada, así que no se completaría."
           }
         }
       }
@@ -8816,7 +9069,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pagado en este período"
+            "value" : "Pagado en este periodo"
           }
         }
       }
@@ -9261,6 +9514,17 @@
         }
       }
     },
+    "Project: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proyecto: %@"
+          }
+        }
+      }
+    },
     "Projects" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9455,6 +9719,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quitar"
+          }
+        }
+      }
+    },
+    "Remove the budget for %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar el tope de %@"
           }
         }
       }
@@ -10115,6 +10390,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apartado en este periodo"
+          }
+        }
+      }
+    },
+    "Set aside, only this period" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apartar, solo este periodo"
           }
         }
       }
@@ -11021,6 +11307,17 @@
         }
       }
     },
+    "Suggest budgets for this month and set them up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sugiéreme topes para este mes y prepáralos"
+          }
+        }
+      }
+    },
     "Suggest from my last periods" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11556,6 +11853,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esta categoría no tiene presupuesto"
+          }
+        }
+      }
+    },
+    "This change was already decided." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este cambio ya se decidió."
           }
         }
       }
@@ -12385,6 +12693,17 @@
         }
       }
     },
+    "Update Dawn to use this" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualiza Dawn para usar esto"
+          }
+        }
+      }
+    },
     "Update Now" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13199,6 +13518,17 @@
         }
       }
     },
+    "Yes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sí"
+          }
+        }
+      }
+    },
     "Yes, but it gets tight" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13349,6 +13679,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Has gastado %@ de %@."
+          }
+        }
+      }
+    },
+    "You need" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesitas"
           }
         }
       }
@@ -13683,13 +14024,13 @@
         }
       }
     },
-    "Your question and the figures it needs are sent to Claude, from Anthropic: amounts, dates, names of shops and people, and your notes. Never account numbers or the bank's messages. It can be wrong, and it can't change anything." : {
+    "Your question and the figures it needs are sent to Claude, from Anthropic: amounts, dates, names of shops and people, and your notes. Never account numbers or the bank's messages. It can be wrong. It can propose changes, but nothing changes until you tap Apply." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tu pregunta y las cifras que necesita se envían a Claude, de Anthropic: valores, fechas, nombres de comercios y personas, y tus notas. Nunca números de cuenta ni los mensajes del banco. Puede equivocarse, y no puede cambiar nada."
+            "value" : "Tu pregunta y las cifras que necesita se envían a Claude, de Anthropic: valores, fechas, nombres de comercios y personas, y tus notas. Nunca números de cuenta ni los mensajes del banco. Puede equivocarse. Puede proponer cambios, pero nada cambia hasta que toques Aplicar."
           }
         }
       }
@@ -13845,6 +14186,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "hora de dormir"
+          }
+        }
+      }
+    },
+    "changes to" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cambia a"
           }
         }
       }

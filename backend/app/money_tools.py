@@ -145,7 +145,7 @@ async def search_movements(db, owner: str, tz: ZoneInfo, args: dict) -> dict:
     docs.sort(key=(lambda d: d.get("amountMinor") or 0) if args.get("largest_first") else _when, reverse=True)
     rows = []
     for d in docs[:MAX_ROWS]:
-        row = {"date": _when(d).astimezone(tz).date().isoformat(), "name": _title(d), "direction": "in" if d.get("direction") == "in" else "out",
+        row = {"id": d["_id"][:8], "date": _when(d).astimezone(tz).date().isoformat(), "name": _title(d), "direction": "in" if d.get("direction") == "in" else "out",
                "amount": _pesos(d["amountMinor"]) if d.get("amountMinor") is not None else None, "category": names.get(d.get("categoryId"))}
         if (d.get("currency") or "COP") != "COP":
             row["currency"] = d["currency"]
